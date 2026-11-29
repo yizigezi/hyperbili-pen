@@ -103,7 +103,9 @@ static JSModuleDef*module_load(JSContext*ctx,const char*name){
   JSModuleDef*m=JS_NewCModule(ctx,name,module_init);if(!m)return NULL;
   if(JS_AddModuleExport(ctx,m,"default")<0)return NULL;return m;
 }
-void register_hyper_credential_jsapi(void){registerCModuleLoader("hyperCredential",module_load);}
+__attribute__((visibility("default"))) void custom_init_jsapis(void){
+  registerCModuleLoader("hyperCredential",module_load);
+}
 
 __attribute__((destructor)) static void credential_worker_shutdown(void) {
   task *t, *next;
