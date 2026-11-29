@@ -9,6 +9,16 @@ import credential from '../utils/credential.js';
 import logger from '../utils/logger.js';
 import http from '../utils/http.js';
 
+function buildQrResponsePreview(response) {
+  // getRequest() returns { code: HTTP status, data: parsed API body, headers, rawText }.
+  // Show the API body itself so its code/message/ttl/data fields are visible,
+  // rather than the transport envelope.
+  const payload = response && response.data && typeof response.data === 'object'
+    ? response.data
+    : response;
+  return JSON.stringify(sanitizeQrLog(payload, '', 0), null, 2);
+}
+
 function sanitizeQrLog(value, key, depth) {
   const sensitiveKey = /cookie|sessdata|bili.?jct|dede.?userid|(^|[_-])sid$|token|authorization|csrf|credential|password|qrcode.?key/i;
   if (key && sensitiveKey.test(key)) return '[REDACTED]';
@@ -133,18 +143,18 @@ export const BilibiliClientLoginMethods = {
           if (setCookie) {
             this.extractCookiesFromResponse(setCookie);
             if (!this.sessData || !this.biliJct || !this.dedeUserID || !this.sid) {
-              return { success: false, message: '登录失败：Set-Cookie 缺少必要字段', code: 0, responsePreview: JSON.stringify(sanitizeQrLog(response, '', 0), null, 2) };
+              return { success: false, message: '登录失败：Set-Cookie 缺少必要字段', code: 0, responsePreview: buildQrResponsePreview(response) };
             }
             const accountValid = await this.updateAccountInfo();
             if (!accountValid) {
-              return { success: false, message: '登录失败：账号状态验证未通过', code: 0, responsePreview: JSON.stringify(sanitizeQrLog(response, '', 0), null, 2) };
+              return { success: false, message: '登录失败：账号状态验证未通过', code: 0, responsePreview: buildQrResponsePreview(response) };
             }
             await this.updateBUVID();
             await this.storeAccountData(vaultPassword);
             logger.log('二维码登录并验证账号状态成功');
-            return { success: true, message: '登录成功', code: 0, responsePreview: JSON.stringify(sanitizeQrLog(response, '', 0), null, 2) };
+            return { success: true, message: '登录成功', code: 0, responsePreview: buildQrResponsePreview(response) };
           }
-          return { success: false, message: '登录失败：响应中没有 Set-Cookie', code: 0, responsePreview: JSON.stringify(sanitizeQrLog(response, '', 0), null, 2) };
+          return { success: false, message: '登录失败：响应中没有 Set-Cookie', code: 0, responsePreview: buildQrResponsePreview(response) };
         }
         // qrcode/poll 业务码：86101 未扫码 / 86090 已扫码待确认 / 86038 二维码过期
         const msg =
