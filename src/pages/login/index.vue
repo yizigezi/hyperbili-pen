@@ -58,9 +58,9 @@
         <text class="key-ready">凭证密钥已设置 · {{ vaultPassword.length }} 位</text>
         <div class="response-panel" v-if="qrResponse">
           <text class="response-title">扫码接口返回内容</text>
-          <scroll class="response-scroll" scroll-y="true">
+          <scroller class="response-scroll" scroll-y="true">
             <text class="response-content">{{ qrResponse }}</text>
-          </scroll>
+          </scroller>
         </div>
         <div class="actions">
           <div class="secondary-button" @click="BackToKey"><text class="button-text">返回</text></div>
@@ -424,7 +424,9 @@ export default {
 
 .response-scroll {
   width: 100%;
+  height: 88px;
   flex: 1;
+  min-height: 0;
   margin-top: 4px;
 }
 
