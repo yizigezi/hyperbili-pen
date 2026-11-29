@@ -39,7 +39,7 @@ Passwords must be at least 8 bytes. The caller must clear its own password buffe
 
 ## Integration status
 
-The credential store is linked into the same `libs/libjsapi_hyperhttp.so` library as the native HTTP module. `custom_init_jsapis()` registers both `hyperHttp` and `hyperCredential` QuickJS C modules. The login flow imports `hyperCredential` through `src/utils/credential.js`; it does not use Falcon Storage or an in-memory/plaintext fallback.
+The credential store is built as a standalone `libs/libjsapi_hypercredential.so` native JSAPI. The shared library exports the Falcon-required `custom_init_jsapis()` entry point, which registers the `hyperCredential` QuickJS C module. The login flow imports `hyperCredential` through `src/utils/credential.js`; it does not use Falcon Storage or an in-memory/plaintext fallback.
 
 The JS API is asynchronous:
 
@@ -61,7 +61,7 @@ bash native/build-libcurl-armv7.sh
 
 The script cross-builds OpenSSL 3.5.4 and libcurl 8.12.1 as static PIC archives, then links them into `libs/libjsapi_hyperhttp.so`. It targets ARMv7 hard-float with glibc 2.23 and statically includes TLS dependencies, so it does not depend on the pen's OpenSSL 1.1 ABI or headers. HTTPS peer and hostname verification are explicitly enabled.
 
-The Falcon module is registered as `hyperHttp` by `custom_init_jsapis()` in `http_plugin.c` (QuickJS C-module ABI shared with `readex-nt`). JS imports it with `import('hyperHttp')`. The adapter in `src/utils/http.js` submits work, then polls every 20 ms from the JS event loop; it never waits synchronously for network I/O. The app build downloads this native library into `libs/` before packaging, so the `.amr` contains `libs/libjsapi_hyperhttp.so`.
+The legacy Falcon HTTP module used `custom_init_jsapis()` in `http_plugin.c` (QuickJS C-module ABI shared with `readex-nt`) and JS imported it with `import('hyperHttp')`. The libcurl-based module is no longer built in this branch. The adapter in `src/utils/http.js` submits work, then polls every 20 ms from the JS event loop; it never waits synchronously for network I/O. The app build downloads this native library into `libs/` before packaging, so the `.amr` contains `libs/libjsapi_hyperhttp.so`.
 
 The exported C API is in `http_client.h`:
 
