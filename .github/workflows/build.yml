@@ -76,6 +76,7 @@ jobs:
           bash native/build-credential-armv7.sh
           file libs/libjsapi_hypercredential.so
           readelf -h libs/libjsapi_hypercredential.so | grep -E 'Class:|Machine:'
+          readelf --dyn-syms libs/libjsapi_hypercredential.so | grep -q 'custom_init_jsapis'
 
       - name: Upload native credential JSAPI
         uses: actions/upload-artifact@v4
