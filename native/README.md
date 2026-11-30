@@ -53,23 +53,25 @@ PBKDF2 and AES-GCM execute on a dedicated native worker thread. QuickJS only cop
 On every app launch the login page asks for the vault password. If no vault exists, the same password is used to encrypt the account after QR login. A wrong password or corrupt vault is reported explicitly; it is not treated as an empty account. If the native module is unavailable, login credential operations fail closed. This is not hardware-backed protection: a compromised/root device can inspect live process memory or replace the library.
 
 
-## Native HTTP / libcurl (ARMv7)
+## Falcon filesystem JSAPI
 
-```sh
-bash native/build-libcurl-armv7.sh
-```
+The standalone `libs/libjsapi_fs.so` exports Falcon's `custom_init_jsapis()` entry point and registers the QuickJS module `fs`. Build it for the pen with:
 
-The script cross-builds OpenSSL 3.5.4 and libcurl 8.12.1 as static PIC archives, then links them into `libs/libjsapi_hyperhttp.so`. It targets ARMv7 hard-float with glibc 2.23 and statically includes TLS dependencies, so it does not depend on the pen's OpenSSL 1.1 ABI or headers. HTTPS peer and hostname verification are explicitly enabled.
+    bash native/build-fs-armv7.sh
 
-The legacy Falcon HTTP module used `custom_init_jsapis()` in `http_plugin.c` (QuickJS C-module ABI shared with `readex-nt`) and JS imported it with `import('hyperHttp')`. The libcurl-based module is no longer built in this branch. The adapter in `src/utils/http.js` submits work, then polls every 20 ms from the JS event loop; it never waits synchronously for network I/O. The app build downloads this native library into `libs/` before packaging, so the `.amr` contains `libs/libjsapi_hyperhttp.so`.
+The module exposes synchronous file operations:
 
-The exported C API is in `http_client.h`:
+- `appendFileSync(path, text)`
+- `writeFileSync(path, text)`
+- `readFileSync(path)` (UTF-8 text, maximum 16 MiB)
+- `existsSync(path)`
+- `mkdirSync(path, recursive)`
+- `statSync(path)` (size, isFile, isDirectory)
+- `renameSync(from, to)`
+- `unlinkSync(path)`
 
-- `hb_http_init()` / `hb_http_shutdown()`: start and drain a bounded worker pool (2 workers).
-- `hb_http_submit()`: copy request URL, headers, and body into native-owned memory and enqueue it. All outstanding requests (queued, active, or completed-but-not-polled) are bounded to 8; overload returns an error.
-- `hb_http_poll()`: non-blocking completion poll. Only the caller/JS owner thread should convert results into JS values and settle Promises.
-- `hb_http_response_free()`: release response memory.
+Import it from the miniapp with `import('fs')`. File errors throw with the operation, path, errno, and system error text; they are not collapsed to a generic missing-file error.
 
-Workers perform all libcurl work. They never receive or access QuickJS runtime/context/value pointers. The response's raw header buffer preserves each header line separately, including repeated `Set-Cookie` lines; it deliberately does not join them with commas (a comma can occur inside cookie attributes such as `Expires`). Redirect response header blocks are retained too; the JS adapter selects the final HTTP header block while keeping each Set-Cookie line as a separate array item.
+`src/utils/logger.js` writes console output and appends persistent logs to `/userdisk/HyperBili_Data/app.log`. Writes are queued in order, the log rotates at 512 KiB to `app.log.1`, and common login secrets are redacted before persistence. Call `await logger.flush()` when a caller needs to wait for queued writes (for example, before exiting a diagnostic flow).
 
-**Runtime lifecycle:** `http_plugin.c` exports `custom_init_jsapis()` and registers the `hyperHttp` QuickJS module. `src/utils/http.js` imports it dynamically, submits requests, and polls from the JS event loop; it never waits synchronously for network I/O. The shared-library destructor calls `hb_http_shutdown()` and joins all workers before unload. Workers never touch QuickJS. `src/bilibiliclient/login.js` now handles `set-cookie` as a list and no longer splits cookie strings on commas.
+The native filesystem calls themselves are synchronous, so the logger defers them from the immediate logging call and keeps each append small. The FS module is packaged alongside `hyperCredential` by CI and the local install script.
