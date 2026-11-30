@@ -133,7 +133,7 @@ static JSValue js_mkdir(JSContext *ctx, JSValueConst this_val,
   for (p = copy + (copy[0] == '/'); ; ++p) {
     if (*p == '/' || *p == '\0') {
       char saved = *p; *p = '\0';
-      if (*copy && mkdir_one(copy) != 0) { errno = errno; result = fs_error(ctx, "mkdirSync", path); *p = saved; break; }
+      if (*copy && mkdir_one(copy) != 0) { result = fs_error(ctx, "mkdirSync", path); *p = saved; break; }
       *p = saved;
       if (!saved) break;
     }
