@@ -1,10 +1,13 @@
 #!/bin/bash
-# 构建生产包并安装到词典笔（需已连接 adb）
+# Build and install the production package to the dictionary pen (requires adb).
 set -e
 
-# Build the credential JSAPI required by the encrypted login vault.
+# Build native JSAPI modules used by the app.
 if [ ! -f libs/libjsapi_hypercredential.so ]; then
   bash native/build-credential-armv7.sh
+fi
+if [ ! -f libs/libjsapi_fs.so ]; then
+  bash native/build-fs-armv7.sh
 fi
 
 npm run build:prod
@@ -12,8 +15,8 @@ amr_file=$(ls *.amr | head -n1)
 base_name="${amr_file%%.*}"
 
 adb push "$amr_file" /userdisk/Favorite/
-# Falcon may keep an existing native libs/ extraction for the same appid.
-# Uninstall the app manually before reinstalling when updating libjsapi_hypercredential.so.
+# Falcon may keep extracted native libs for an existing appid.
+# Uninstall the app manually before reinstalling updated native JSAPI modules.
 adb shell "miniapp_cli install /userdisk/Favorite/$amr_file"
 adb shell "miniapp_cli start $base_name"
 rm -f *.amr
