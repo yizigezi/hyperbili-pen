@@ -40,6 +40,19 @@ function shellQuote(value) {
   return "'" + String(value).replace(/'/g, "'\\''") + "'";
 }
 
+// 日志中隐藏跨域登录票据等 URL 查询凭据。
+function sanitizeUrlForLog(url) {
+  const parts = String(url).split('?');
+  if (parts.length < 2) return String(url);
+  const query = parts.slice(1).join('?').split('&').map(item => {
+    const pair = item.split('=');
+    const name = decodeURIComponent(pair[0] || '').toLowerCase();
+    if (['ticket', 'token', 'access_token', 'refresh_token', 'qrcode_key'].includes(name)) pair[1] = '[REDACTED]';
+    return pair.join('=');
+  });
+  return parts[0] + '?' + query.join('&');
+}
+
 // ---- 响应归一化 ----
 
 // 从 jsapi 回调的未知形状里扒出响应头（找不到返回 null，留给真机探针确认）
@@ -187,7 +200,7 @@ export async function rawRequest({ url, method, headers, body }) {
   for (const tier of tiers) {
     try {
       const res = await tier({ url, method, headers, body });
-      logger.log('http[' + res.source + ']', method || 'GET', url, '->', res.status,
+      logger.log('http[' + res.source + ']', method || 'GET', sanitizeUrlForLog(url), '->', res.status,
         res.headers === null ? '(headers 不可见)' : '');
       return res;
     } catch (err) {
