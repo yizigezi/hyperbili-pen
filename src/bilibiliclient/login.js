@@ -135,7 +135,13 @@ export const BilibiliClientLoginMethods = {
       if (response && response.data && response.data.data) {
         const d = response.data.data;
         if (d.code === 0) {
-          // 扫码确认后的响应由页面显示；敏感字段先脱敏，不写入文件。
+          // 扫码确认返回内容：脱敏后写入 console 和持久化 app.log，并交给页面展示。
+          // 不记录响应头，避免 Set-Cookie 等认证信息泄露。
+          const responsePreview = buildQrResponsePreview(response);
+          logger.log('二维码扫码确认接口返回内容：\\n' + responsePreview);
+          // logger 使用异步队列；在继续登录/页面跳转前等待本条日志落盘。
+          await logger.flush();
+
           // 从响应头提取 Cookies（适配层键为小写）
           const setCookie =
             (response.headers && (response.headers['set-cookie'] || response.headers['Set-Cookie'])) ||
@@ -143,18 +149,18 @@ export const BilibiliClientLoginMethods = {
           if (setCookie) {
             this.extractCookiesFromResponse(setCookie);
             if (!this.sessData || !this.biliJct || !this.dedeUserID || !this.sid) {
-              return { success: false, message: '登录失败：Set-Cookie 缺少必要字段', code: 0, responsePreview: buildQrResponsePreview(response) };
+              return { success: false, message: '登录失败：Set-Cookie 缺少必要字段', code: 0, responsePreview };
             }
             const accountValid = await this.updateAccountInfo();
             if (!accountValid) {
-              return { success: false, message: '登录失败：账号状态验证未通过', code: 0, responsePreview: buildQrResponsePreview(response) };
+              return { success: false, message: '登录失败：账号状态验证未通过', code: 0, responsePreview };
             }
             await this.updateBUVID();
             await this.storeAccountData(vaultPassword);
             logger.log('二维码登录并验证账号状态成功');
-            return { success: true, message: '登录成功', code: 0, responsePreview: buildQrResponsePreview(response) };
+            return { success: true, message: '登录成功', code: 0, responsePreview };
           }
-          return { success: false, message: '登录失败：响应中没有 Set-Cookie', code: 0, responsePreview: buildQrResponsePreview(response) };
+          return { success: false, message: '登录失败：响应中没有 Set-Cookie', code: 0, responsePreview };
         }
         // qrcode/poll 业务码：86101 未扫码 / 86090 已扫码待确认 / 86038 二维码过期
         const msg =
