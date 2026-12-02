@@ -20,7 +20,7 @@ function buildQrResponsePreview(response) {
 }
 
 function sanitizeQrLog(value, key, depth) {
-  const sensitiveKey = /cookie|sessdata|bili.?jct|dede.?userid|(^|[_-])sid$|token|authorization|csrf|credential|password|qrcode.?key/i;
+  const sensitiveKey = /cookie|sessdata|bili.?jct|dede.?userid|(^|[_-])sid$|token|authorization|csrf|credential|password|qrcode.?key|ticket/i;
   if (key && sensitiveKey.test(key)) return '[REDACTED]';
   if (depth > 8) return '[MAX_DEPTH]';
   if (value === null || value === undefined || typeof value === 'number' || typeof value === 'boolean') return value;
@@ -142,11 +142,32 @@ export const BilibiliClientLoginMethods = {
           // logger 使用异步队列；在继续登录/页面跳转前等待本条日志落盘。
           await logger.flush();
 
-          // 从响应头提取 Cookies（适配层键为小写）
-          const setCookie =
-            (response.headers && (response.headers['set-cookie'] || response.headers['Set-Cookie'])) ||
-            null;
-          if (setCookie) {
+          // poll 成功返回的 URL 是跨域登录票据交换地址；请求它以完成登录态同步。
+          // URL 含 ticket，禁止直接写日志。
+          const crossDomainUrl = response.data.data.url;
+          if (typeof crossDomainUrl !== 'string' || !crossDomainUrl.startsWith('https://passport.biligame.com/x/passport-login/web/crossDomain?')) {
+            logger.error('扫码成功响应缺少有效的跨域交换地址');
+            return { success: false, message: '登录失败：跨域交换地址无效', code: 0, responsePreview };
+          }
+
+          let crossDomainResponse;
+          try {
+            crossDomainResponse = await http.rawRequest({ url: crossDomainUrl, method: 'GET', headers: this.getHeaders() });
+            logger.log('跨域登录交换请求完成，HTTP 状态：', crossDomainResponse.status, '响应头可见：', !!crossDomainResponse.headers);
+          } catch (error) {
+            logger.error('跨域登录交换请求失败：', error && error.message ? error.message : String(error));
+            return { success: false, message: '登录失败：跨域交换请求失败', code: 0, responsePreview };
+          }
+
+          // poll 与 crossDomain 两次响应都可能携带 Cookie，合并解析。
+          const pollSetCookie = response.headers && (response.headers['set-cookie'] || response.headers['Set-Cookie']);
+          const crossSetCookie = crossDomainResponse.headers && (crossDomainResponse.headers['set-cookie'] || crossDomainResponse.headers['Set-Cookie']);
+          const setCookie = [];
+          [pollSetCookie, crossSetCookie].forEach(value => {
+            if (Array.isArray(value)) setCookie.push(...value);
+            else if (typeof value === 'string') setCookie.push(value);
+          });
+          if (setCookie.length) {
             this.extractCookiesFromResponse(setCookie);
             if (!this.sessData || !this.biliJct || !this.dedeUserID || !this.sid) {
               return { success: false, message: '登录失败：Set-Cookie 缺少必要字段', code: 0, responsePreview };
@@ -160,7 +181,7 @@ export const BilibiliClientLoginMethods = {
             logger.log('二维码登录并验证账号状态成功');
             return { success: true, message: '登录成功', code: 0, responsePreview };
           }
-          return { success: false, message: '登录失败：响应中没有 Set-Cookie', code: 0, responsePreview };
+          return { success: false, message: '登录失败：跨域交换响应未提供必要 Cookie', code: 0, responsePreview };
         }
         // qrcode/poll 业务码：86101 未扫码 / 86090 已扫码待确认 / 86038 二维码过期
         const msg =
