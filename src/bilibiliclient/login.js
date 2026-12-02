@@ -27,7 +27,7 @@ function sanitizeQrLog(value, key, depth) {
   if (typeof value === 'string') {
     return value
       .replace(/(SESSDATA|bili_jct|DedeUserID(?:__ckMd5)?|sid)=([^;,\s"'&]+)/gi, '$1=[REDACTED]')
-      .replace(/((?:access_token|refresh_token|csrf|bili_jct|sessdata|dedeuserid|qrcode_key)\s*["']?\s*[:=]\s*["']?)([^"',\s&}]+)/gi, '$1[REDACTED]');
+      .replace(/((?:access_token|refresh_token|csrf|bili_jct|sessdata|dedeuserid|qrcode_key|ticket)\s*["']?\s*[:=]\s*["']?)([^"',\s&}]+)/gi, '$1[REDACTED]');
   }
   if (Array.isArray(value)) {
     return value.map(item => sanitizeQrLog(item, '', depth + 1));
