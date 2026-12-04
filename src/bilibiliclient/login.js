@@ -19,6 +19,34 @@ function buildQrResponsePreview(response) {
   return JSON.stringify(sanitizeQrLog(payload, '', 0), null, 2);
 }
 
+function buildHttpResponseLogPreview(response) {
+  const bodyText = response && typeof response.bodyText === 'string' ? response.bodyText : '';
+  let body;
+  if (bodyText) {
+    try {
+      body = sanitizeQrLog(JSON.parse(bodyText), '', 0);
+    } catch (_) {
+      // HTML/text 响应也记录，但先脱敏并限制长度，避免日志无限增长。
+      body = sanitizeQrLog(bodyText.slice(0, 16000), 'body', 0);
+    }
+  } else {
+    body = '(empty)';
+  }
+
+  const headers = response && response.headers
+    ? sanitizeQrLog(response.headers, 'headers', 0)
+    : '(not exposed by Falcon)';
+  const raw = response && response.rawResponse;
+  return JSON.stringify({
+    status: response ? response.status : null,
+    source: response ? response.source : null,
+    headers,
+    rawResponseKeys: raw && typeof raw === 'object' ? Object.keys(raw) : [],
+    bodyLength: bodyText.length,
+    body
+  }, null, 2);
+}
+
 function sanitizeQrLog(value, key, depth) {
   const sensitiveKey = /cookie|sessdata|bili.?jct|dede.?userid|(^|[_-])sid$|token|authorization|csrf|credential|password|qrcode.?key|ticket/i;
   if (key && sensitiveKey.test(key)) return '[REDACTED]';
@@ -153,7 +181,8 @@ export const BilibiliClientLoginMethods = {
           let crossDomainResponse;
           try {
             crossDomainResponse = await http.rawRequest({ url: crossDomainUrl, method: 'GET', headers: this.getHeaders() });
-            logger.log('跨域登录交换请求完成，HTTP 状态：', crossDomainResponse.status, '响应头可见：', !!crossDomainResponse.headers);
+            logger.log('跨域登录交换接口返回内容（敏感字段已脱敏）：\\n' + buildHttpResponseLogPreview(crossDomainResponse));
+            await logger.flush();
           } catch (error) {
             logger.error('跨域登录交换请求失败：', error && error.message ? error.message : String(error));
             return { success: false, message: '登录失败：跨域交换请求失败', code: 0, responsePreview };
