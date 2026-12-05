@@ -60,7 +60,7 @@ static void perform(task *t) {
   int fds[2], status=0; pid_t pid; size_t out_len=0;
   char **argv; size_t argc=0, i, p=0;
   /* curl receives argv directly: no shell, interpolation, or command-string execution. */
-  argc=10 + t->header_count*2 + (t->body ? 2 : 0);
+  argc=12 + t->header_count*2 + (t->body ? 2 : 0);
   argv=calloc(argc+1,sizeof(char*));
   if(!argv){snprintf(t->error,sizeof(t->error),"out of memory");return;}
   argv[p++]="curl"; argv[p++]="-sS"; argv[p++]="-i";
@@ -111,7 +111,7 @@ static JSValue js_submit(JSContext *ctx, JSValueConst this_val, int argc, JSValu
   url=JS_ToCString(ctx,argv[0]);method=JS_ToCString(ctx,argv[1]);
   if(argc>3&&!JS_IsNull(argv[3])&&!JS_IsUndefined(argv[3]))body=JS_ToCString(ctx,argv[3]);
   if(!url||!method){if(url)JS_FreeCString(ctx,url);if(method)JS_FreeCString(ctx,method);if(body)JS_FreeCString(ctx,body);return JS_ThrowTypeError(ctx,"invalid HTTP arguments");}
-  JS_GetArrayLength(ctx,&n,argv[2]);
+  { JSValue lenv=JS_GetPropertyStr(ctx,argv[2],"length"); if(JS_ToUint32(ctx,&n,lenv)<0){JS_FreeValue(ctx,lenv);JS_FreeCString(ctx,url);JS_FreeCString(ctx,method);if(body)JS_FreeCString(ctx,body);return JS_ThrowTypeError(ctx,"headers must be an array");} JS_FreeValue(ctx,lenv); }
   if(n>64){JS_FreeCString(ctx,url);JS_FreeCString(ctx,method);if(body)JS_FreeCString(ctx,body);return JS_ThrowRangeError(ctx,"too many HTTP headers");}
   t=calloc(1,sizeof(*t));if(!t){JS_FreeCString(ctx,url);JS_FreeCString(ctx,method);if(body)JS_FreeCString(ctx,body);return JS_ThrowOutOfMemory(ctx);}
   t->url=strdup(url);t->method=strdup(method);t->body=body?strdup(body):NULL;
