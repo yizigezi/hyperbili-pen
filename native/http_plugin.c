@@ -1,0 +1,159 @@
+#include "quickjs.h"
+#include <pthread.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdio.h>
+#include <unistd.h>
+#include <sys/wait.h>
+#include <fcntl.h>
+#include <errno.h>
+
+extern void registerCModuleLoader(const char*, JSModuleDef* (*)(JSContext*, const char*));
+#define TASK_LIMIT 4
+#define OUTPUT_LIMIT (2 * 1024 * 1024)
+typedef struct task {
+  uint64_t id;
+  char *url, *method, *body, **headers;
+  size_t header_count;
+  char *output;
+  int done, ok;
+  char error[160];
+  struct task *all_next, *queue_next;
+} task;
+static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t ready = PTHREAD_COND_INITIALIZER;
+static pthread_t worker;
+static task *queue_head, *queue_tail, *all_tasks;
+static unsigned outstanding;
+static uint64_t next_id = 1;
+static int started, stopping;
+
+static void free_task(task *t) {
+  size_t i;
+  if (!t) return;
+  free(t->url); free(t->method); free(t->body); free(t->output);
+  for (i=0;i<t->header_count;i++) free(t->headers[i]);
+  free(t->headers); free(t);
+}
+static char *read_child_output(int fd, size_t *length) {
+  size_t cap=8192, used=0; char *buf=malloc(cap);
+  if (!buf) return NULL;
+  for (;;) {
+    ssize_t n;
+    if (used==cap) {
+      char *next;
+      if (cap >= OUTPUT_LIMIT) { free(buf); errno=EFBIG; return NULL; }
+      cap *= 2; if (cap > OUTPUT_LIMIT) cap=OUTPUT_LIMIT;
+      next=realloc(buf,cap); if(!next){free(buf);return NULL;} buf=next;
+    }
+    n=read(fd,buf+used,cap-used);
+    if(n>0){used+=(size_t)n;continue;}
+    if(n==0)break;
+    if(errno==EINTR)continue;
+    free(buf);return NULL;
+  }
+  if(used==cap){char *next=realloc(buf,cap+1);if(!next){free(buf);return NULL;}buf=next;}
+  buf[used]=0; *length=used; return buf;
+}
+static void perform(task *t) {
+  int fds[2], status=0; pid_t pid; size_t out_len=0;
+  char **argv; size_t argc=0, i, p=0;
+  /* curl receives argv directly: no shell, interpolation, or command-string execution. */
+  argc=10 + t->header_count*2 + (t->body ? 2 : 0);
+  argv=calloc(argc+1,sizeof(char*));
+  if(!argv){snprintf(t->error,sizeof(t->error),"out of memory");return;}
+  argv[p++]="curl"; argv[p++]="-sS"; argv[p++]="-i";
+  argv[p++]="--max-time"; argv[p++]="25";
+  argv[p++]="--connect-timeout"; argv[p++]="10";
+  argv[p++]="--request"; argv[p++]=t->method;
+  for(i=0;i<t->header_count;i++){argv[p++]="-H";argv[p++]=t->headers[i];}
+  if(t->body){argv[p++]="--data-binary";argv[p++]=t->body;}
+  argv[p++]="--url"; argv[p++]=t->url; argv[p]=NULL;
+  if(pipe(fds)<0){snprintf(t->error,sizeof(t->error),"pipe failed (%d)",errno);free(argv);return;}
+  pid=fork();
+  if(pid<0){snprintf(t->error,sizeof(t->error),"fork failed (%d)",errno);close(fds[0]);close(fds[1]);free(argv);return;}
+  if(pid==0){
+    int nullfd=open("/dev/null",O_WRONLY);
+    dup2(fds[1],STDOUT_FILENO); if(nullfd>=0){dup2(nullfd,STDERR_FILENO);close(nullfd);}
+    close(fds[0]);close(fds[1]);execvp("curl",argv);_exit(127);
+  }
+  free(argv); close(fds[1]);
+  t->output=read_child_output(fds[0],&out_len); close(fds[0]);
+  while(waitpid(pid,&status,0)<0&&errno==EINTR){}
+  if(!t->output){snprintf(t->error,sizeof(t->error),"read curl output failed/response too large (%d)",errno);return;}
+  if(WIFEXITED(status)&&WEXITSTATUS(status)==0)t->ok=1;
+  else snprintf(t->error,sizeof(t->error),"curl failed (exit %d)",WIFEXITED(status)?WEXITSTATUS(status):-1);
+}
+static void *worker_main(void *unused) {
+  (void)unused;
+  for(;;){task *t;
+    pthread_mutex_lock(&mutex);
+    while(!queue_head&&!stopping)pthread_cond_wait(&ready,&mutex);
+    if(!queue_head&&stopping){pthread_mutex_unlock(&mutex);break;}
+    t=queue_head;queue_head=t->queue_next;if(!queue_head)queue_tail=NULL;
+    pthread_mutex_unlock(&mutex);
+    perform(t);
+    pthread_mutex_lock(&mutex);t->done=1;pthread_mutex_unlock(&mutex);
+  }
+  return NULL;
+}
+static int ensure_worker(void) {
+  int rc=0;pthread_mutex_lock(&mutex);
+  if(!started){stopping=0;rc=pthread_create(&worker,NULL,worker_main,NULL);if(!rc)started=1;}
+  pthread_mutex_unlock(&mutex);return rc;
+}
+static JSValue js_submit(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
+  task *t; const char *url,*method,*body=NULL; JSValue item; uint32_t n=0,i;
+  (void)this_val;
+  if(argc<3||!JS_IsString(argv[0])||!JS_IsString(argv[1])||!JS_IsArray(argv[2]))
+    return JS_ThrowTypeError(ctx,"hyperHttp.submit(url, method, headers[], body?)");
+  url=JS_ToCString(ctx,argv[0]);method=JS_ToCString(ctx,argv[1]);
+  if(argc>3&&!JS_IsNull(argv[3])&&!JS_IsUndefined(argv[3]))body=JS_ToCString(ctx,argv[3]);
+  if(!url||!method){if(url)JS_FreeCString(ctx,url);if(method)JS_FreeCString(ctx,method);if(body)JS_FreeCString(ctx,body);return JS_ThrowTypeError(ctx,"invalid HTTP arguments");}
+  JS_GetArrayLength(ctx,&n,argv[2]);
+  if(n>64){JS_FreeCString(ctx,url);JS_FreeCString(ctx,method);if(body)JS_FreeCString(ctx,body);return JS_ThrowRangeError(ctx,"too many HTTP headers");}
+  t=calloc(1,sizeof(*t));if(!t){JS_FreeCString(ctx,url);JS_FreeCString(ctx,method);if(body)JS_FreeCString(ctx,body);return JS_ThrowOutOfMemory(ctx);}
+  t->url=strdup(url);t->method=strdup(method);t->body=body?strdup(body):NULL;
+  t->headers=calloc(n?n:1,sizeof(char*));t->header_count=n;
+  for(i=0;i<n;i++){item=JS_GetPropertyUint32(ctx,argv[2],i);const char *v=JS_ToCString(ctx,item);if(v)t->headers[i]=strdup(v);JS_FreeValue(ctx,item);if(v)JS_FreeCString(ctx,v);}
+  JS_FreeCString(ctx,url);JS_FreeCString(ctx,method);if(body)JS_FreeCString(ctx,body);
+  for(i=0;i<n;i++)if(!t->headers[i]){free_task(t);return JS_ThrowOutOfMemory(ctx);}
+  if(!t->url||!t->method||(body&&!t->body)){free_task(t);return JS_ThrowOutOfMemory(ctx);}
+  if(ensure_worker()){free_task(t);return JS_ThrowInternalError(ctx,"HTTP worker unavailable");}
+  pthread_mutex_lock(&mutex);
+  if(outstanding>=TASK_LIMIT||stopping){pthread_mutex_unlock(&mutex);free_task(t);return JS_ThrowInternalError(ctx,"HTTP queue full");}
+  t->id=next_id++;if(!next_id)next_id=1;t->all_next=all_tasks;all_tasks=t;outstanding++;
+  if(queue_tail)queue_tail->queue_next=t;else queue_head=t;queue_tail=t;
+  pthread_cond_signal(&ready);pthread_mutex_unlock(&mutex);
+  return JS_NewInt64(ctx,(int64_t)t->id);
+}
+static JSValue js_poll(JSContext *ctx,JSValueConst this_val,int argc,JSValueConst *argv) {
+  int64_t id;task **p,*t;JSValue obj;(void)this_val;
+  if(argc<1||JS_ToInt64(ctx,&id,argv[0])<0||id<=0)return JS_ThrowTypeError(ctx,"hyperHttp.poll(id)");
+  pthread_mutex_lock(&mutex);for(p=&all_tasks;*p&&(*p)->id!=(uint64_t)id;p=&(*p)->all_next){}
+  t=*p;if(!t){pthread_mutex_unlock(&mutex);return JS_ThrowInternalError(ctx,"HTTP task not found");}
+  if(!t->done){pthread_mutex_unlock(&mutex);return JS_NULL;}
+  *p=t->all_next;if(outstanding)outstanding--;pthread_mutex_unlock(&mutex);
+  obj=JS_NewObject(ctx);JS_SetPropertyStr(ctx,obj,"ok",JS_NewBool(ctx,t->ok));
+  JS_SetPropertyStr(ctx,obj,"error",JS_NewString(ctx,t->error));
+  if(t->output)JS_SetPropertyStr(ctx,obj,"raw",JS_NewStringLen(ctx,t->output,strlen(t->output)));
+  free_task(t);return obj;
+}
+static int module_init(JSContext *ctx,JSModuleDef *m) {
+  JSValue api=JS_NewObject(ctx);if(JS_IsException(api))return -1;
+  JS_SetPropertyStr(ctx,api,"submit",JS_NewCFunction(ctx,js_submit,"submit",4));
+  JS_SetPropertyStr(ctx,api,"poll",JS_NewCFunction(ctx,js_poll,"poll",1));
+  JS_SetModuleExport(ctx,m,"default",api);return 0;
+}
+static JSModuleDef *module_load(JSContext *ctx,const char *name) {
+  JSModuleDef *m=JS_NewCModule(ctx,name,module_init);if(!m)return NULL;
+  if(JS_AddModuleExport(ctx,m,"default")<0)return NULL;return m;
+}
+__attribute__((visibility("default"))) void custom_init_jsapis(void){registerCModuleLoader("hyperHttp",module_load);}
+__attribute__((destructor)) static void shutdown_worker(void) {
+  task *t,*next;pthread_mutex_lock(&mutex);if(!started){pthread_mutex_unlock(&mutex);return;}
+  stopping=1;pthread_cond_broadcast(&ready);pthread_mutex_unlock(&mutex);pthread_join(worker,NULL);
+  pthread_mutex_lock(&mutex);t=all_tasks;all_tasks=NULL;queue_head=queue_tail=NULL;outstanding=0;started=0;stopping=0;pthread_mutex_unlock(&mutex);
+  while(t){next=t->all_next;free_task(t);t=next;}
+}
