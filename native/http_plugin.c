@@ -106,7 +106,7 @@ static int ensure_worker(void) {
 static JSValue js_submit(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
   task *t; const char *url,*method,*body=NULL; JSValue item; uint32_t n=0,i;
   (void)this_val;
-  if(argc<3||!JS_IsString(argv[0])||!JS_IsString(argv[1])||!JS_IsArray(argv[2]))
+  if(argc<3||!JS_IsString(argv[0])||!JS_IsString(argv[1])||!JS_IsArray(ctx,argv[2]))
     return JS_ThrowTypeError(ctx,"hyperHttp.submit(url, method, headers[], body?)");
   url=JS_ToCString(ctx,argv[0]);method=JS_ToCString(ctx,argv[1]);
   if(argc>3&&!JS_IsNull(argv[3])&&!JS_IsUndefined(argv[3]))body=JS_ToCString(ctx,argv[3]);
