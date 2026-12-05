@@ -75,3 +75,21 @@ Import it from the miniapp with `import('fs')`. File errors throw with the opera
 `src/utils/logger.js` writes console output and appends persistent logs to `/userdisk/HyperBili_Data/app.log`. Writes are queued in order, the log rotates at 512 KiB to `app.log.1`, and common login secrets are redacted before persistence. Call `await logger.flush()` when a caller needs to wait for queued writes (for example, before exiting a diagnostic flow).
 
 The native filesystem calls themselves are synchronous, so the logger defers them from the immediate logging call and keeps each append small. The FS module is packaged alongside `hyperCredential` by CI and the local install script.
+
+
+## Native HTTP JSAPI
+
+`libs/libjsapi_hyperhttp.so` registers the asynchronous QuickJS module `hyperHttp`.
+It runs the system `curl` executable from native C using `fork/execvp` and an
+argument vector; it does not invoke a shell or use the firmware `execShell` bridge.
+The worker thread captures the raw `curl -i` response and does not enable redirect
+following. Requests have a 10-second connection timeout, a 25-second total timeout,
+and a 2 MiB response cap. The device image must provide a `curl` executable in PATH.
+
+JavaScript API:
+- `submit(url, method, headerLines[], body?)` returns a task ID.
+- `poll(taskId)` returns null while pending, then `{ ok, error, raw? }`.
+
+Cross-domain QR login explicitly uses this module so it can inspect the original
+3xx response and separate Set-Cookie headers. This is an asynchronous native worker;
+QuickJS polls task completion rather than waiting for the child process inline.
