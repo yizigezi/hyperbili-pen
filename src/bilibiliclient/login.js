@@ -180,7 +180,7 @@ export const BilibiliClientLoginMethods = {
 
           let crossDomainResponse;
           try {
-            crossDomainResponse = await http.rawRequest({ url: crossDomainUrl, method: 'GET', headers: this.getHeaders(), transport: 'curl' });
+            crossDomainResponse = await http.rawRequest({ url: crossDomainUrl, method: 'GET', headers: this.getHeaders(), transport: 'native' });
             logger.log('跨域登录交换接口返回内容（敏感字段已脱敏）：\\n' + buildHttpResponseLogPreview(crossDomainResponse));
             await logger.flush();
           } catch (error) {
