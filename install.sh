@@ -9,6 +9,9 @@ fi
 if [ ! -f libs/libjsapi_fs.so ]; then
   bash native/build-fs-armv7.sh
 fi
+if [ ! -f libs/libjsapi_hyperhttp.so ]; then
+  bash native/build-http-armv7.sh
+fi
 
 npm run build:prod
 amr_file=$(ls *.amr | head -n1)
