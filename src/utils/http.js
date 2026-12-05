@@ -145,59 +145,56 @@ async function requestViaHttpModule({ url, method, headers, body }) {
   };
 }
 
-async function requestViaCurl({ url, method, headers, body }) {
-  const exec = await getExecShell();
-  let cmd = 'curl -sS -i -X ' + shellQuote(method || 'GET') + ' ' + shellQuote(url);
-  for (const k of Object.keys(headers || {})) {
-    cmd += ' -H ' + shellQuote(k + ': ' + headers[k]);
+async function requestViaNative({ url, method, headers, body }) {
+  const mod = await import('hyperHttp');
+  const api = mod.default || mod;
+  if (!api || typeof api.submit !== 'function' || typeof api.poll !== 'function') {
+    throw new Error('原生 hyperHttp 模块不可用');
   }
-  if (body != null) {
-    cmd += ' --data-binary ' + shellQuote(body);
-  }
-  const result = await exec(cmd);
-  const text = typeof result === 'string' ? result
-    : (result && (result.output || result.stdout || result.data || result.text)) || String(result);
-
-  // 抓最后一个 HTTP 头块（curl -i 遇 3xx 时头可能有多段，body 在最后一段后）
-  const parts = text.split(/\r?\n\r?\n/);
-  // 从头往后找第一段以 HTTP/ 开头的作头块
-  let headBlock = '';
-  let bodyStart = 0;
+  const headerLines = Object.keys(headers || {}).map(k => k + ': ' + headers[k]);
+  const id = api.submit(String(url), method || 'GET', headerLines, body == null ? null : String(body));
+  const task = await new Promise((resolve, reject) => {
+    const started = Date.now();
+    const poll = () => {
+      let result;
+      try { result = api.poll(id); } catch (error) { reject(error); return; }
+      if (result === null) {
+        if (Date.now() - started > 35000) { reject(new Error('原生 HTTP 请求等待超时')); return; }
+        setTimeout(poll, 30);
+        return;
+      }
+      if (!result.ok) { reject(new Error(result.error || '原生 curl 请求失败')); return; }
+      resolve(result.raw || '');
+    };
+    poll();
+  });
+  const parts = task.split(/\\r?\\n\\r?\\n/);
+  let headBlock = '', bodyStart = 0;
   for (let i = 0; i < parts.length; i++) {
-    if (/^HTTP\//.test(parts[i])) {
-      headBlock = parts[i];
-      bodyStart = i + 1;
-      break;
-    }
+    if (/^HTTP\\//.test(parts[i])) { headBlock = parts[i]; bodyStart = i + 1; break; }
   }
   const head = {};
-  const lines = headBlock.split(/\r?\n/);
+  const lines = headBlock.split(/\\r?\\n/);
   const statusLine = lines.shift() || '';
   for (const line of lines) {
     const idx = line.indexOf(':');
-    if (idx > 0) {
-      const k = line.slice(0, idx).trim().toLowerCase();
-      const v = line.slice(idx + 1).trim();
-      if (head[k]) {
-        // Set-Cookie 不能用逗号合并（Expires 属性本身就含逗号）。
-        if (k === 'set-cookie') {
-          if (!Array.isArray(head[k])) head[k] = [head[k]];
-          head[k].push(v);
-        } else {
-          head[k] = Array.isArray(head[k]) ? head[k].concat(v) : [head[k], v].join(', ');
-        }
-      } else {
-        head[k] = k === 'set-cookie' ? [v] : v;
-      }
-    }
+    if (idx <= 0) continue;
+    const k = line.slice(0, idx).trim().toLowerCase();
+    const v = line.slice(idx + 1).trim();
+    if (k === 'set-cookie') {
+      if (!Array.isArray(head[k])) head[k] = [];
+      head[k].push(v);
+    } else if (head[k]) {
+      head[k] = Array.isArray(head[k]) ? head[k].concat(v) : [head[k], v].join(', ');
+    } else head[k] = v;
   }
-  const m = statusLine.match(/HTTP\/[\d.]+\s+(\d{3})/);
+  const match = statusLine.match(/HTTP\\/[\\d.]+\\s+(\\d{3})/);
   return {
-    status: m ? parseInt(m[1], 10) : 0,
+    status: match ? parseInt(match[1], 10) : 0,
     headers: head,
-    bodyText: parts.slice(bodyStart).join('\n\n'),
-    rawResponse: text,
-    source: 'execShell(curl)'
+    bodyText: parts.slice(bodyStart).join('\\n\\n'),
+    rawResponse: task,
+    source: 'native.hyperHttp(curl argv)'
   };
 }
 
