@@ -178,8 +178,17 @@ async function requestViaCurl({ url, method, headers, body }) {
     if (idx > 0) {
       const k = line.slice(0, idx).trim().toLowerCase();
       const v = line.slice(idx + 1).trim();
-      if (head[k]) head[k] = [head[k], v].flat().join(', ');
-      else head[k] = v;
+      if (head[k]) {
+        // Set-Cookie 不能用逗号合并（Expires 属性本身就含逗号）。
+        if (k === 'set-cookie') {
+          if (!Array.isArray(head[k])) head[k] = [head[k]];
+          head[k].push(v);
+        } else {
+          head[k] = Array.isArray(head[k]) ? head[k].concat(v) : [head[k], v].join(', ');
+        }
+      } else {
+        head[k] = k === 'set-cookie' ? [v] : v;
+      }
     }
   }
   const m = statusLine.match(/HTTP\/[\d.]+\s+(\d{3})/);
@@ -194,8 +203,12 @@ async function requestViaCurl({ url, method, headers, body }) {
 
 // ---- 对外接口 ----
 
-export async function rawRequest({ url, method, headers, body }) {
-  const tiers = [requestViaFalconHttp, requestViaHttpModule, requestViaCurl];
+export async function rawRequest({ url, method, headers, body, transport }) {
+  // 显式指定 curl 时只走 execShell(curl)，绝不回退到可能自动跟随重定向的 Falcon。
+  // curl 默认不跟随 3xx；这里也不添加 -L/--location。
+  const tiers = transport === 'curl'
+    ? [requestViaCurl]
+    : [requestViaFalconHttp, requestViaHttpModule, requestViaCurl];
   let lastErr = null;
   for (const tier of tiers) {
     try {
