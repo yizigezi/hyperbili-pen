@@ -1,11 +1,8 @@
 /**
  * 网络适配层：统一不同运行环境的 HTTP 能力。
  *
- * 三级降级（纯前端，不依赖原生模块）：
- *   1) `$falcon.jsapi.http.request(opts, cb)` —— 笔上 Falcon 的 http jsapi
- *      （weatheronyddictpen 实证存在；响应形状未完全公开，故 rawResponse 原样保留）
- *   2) `import('http')` —— 若固件把它注册成 jsapi 模块
- *   3) `global.execShell('curl ...')` —— PenMusic 文档化的 shell 桥，curl -i 保头
+ * 网络通道：Falcon HTTP / http 模块用于普通请求；跨域登录明确使用自带 native hyperHttp，
+ * 由 C worker 直接 fork/exec curl argv，不依赖系统 execShell，且不跟随 3xx。
  *
  * 对外：
  *   rawRequest({url, method, headers, body}) -> {status, headers, bodyText, rawResponse, source}
@@ -13,32 +10,6 @@
  *   postForm(url, formBody, headers)          -> 同上（application/x-www-form-urlencoded）
  */
 import logger from './logger.js';
-
-// ---- execShell 桥（与 readex-nt FileSystem.js 同思路）----
-
-async function getExecShell() {
-  if (typeof global !== 'undefined' && global && typeof global.execShell === 'function') {
-    return global.execShell.bind(global);
-  }
-  if (typeof globalThis !== 'undefined' && typeof globalThis.execShell === 'function') {
-    return globalThis.execShell.bind(globalThis);
-  }
-  try {
-    const module = await import('global');
-    const Global = module.default || module.Global;
-    const api = Global && typeof Global === 'function' ? new Global() : (Global || module);
-    if (api && typeof api.execShell === 'function') {
-      return api.execShell.bind(api);
-    }
-  } catch (e) {
-    // fallthrough
-  }
-  throw new Error('当前环境无 execShell');
-}
-
-function shellQuote(value) {
-  return "'" + String(value).replace(/'/g, "'\\''") + "'";
-}
 
 // 日志中隐藏跨域登录票据等 URL 查询凭据。
 function sanitizeUrlForLog(url) {
@@ -168,13 +139,13 @@ async function requestViaNative({ url, method, headers, body }) {
     };
     poll();
   });
-  const parts = task.split(/\\r?\\n\\r?\\n/);
+  const parts = task.split(/\r?\n\r?\n/);
   let headBlock = '', bodyStart = 0;
   for (let i = 0; i < parts.length; i++) {
-    if (/^HTTP\\//.test(parts[i])) { headBlock = parts[i]; bodyStart = i + 1; break; }
+    if (/^HTTP\//.test(parts[i])) { headBlock = parts[i]; bodyStart = i + 1; break; }
   }
   const head = {};
-  const lines = headBlock.split(/\\r?\\n/);
+  const lines = headBlock.split(/\r?\n/);
   const statusLine = lines.shift() || '';
   for (const line of lines) {
     const idx = line.indexOf(':');
@@ -188,11 +159,11 @@ async function requestViaNative({ url, method, headers, body }) {
       head[k] = Array.isArray(head[k]) ? head[k].concat(v) : [head[k], v].join(', ');
     } else head[k] = v;
   }
-  const match = statusLine.match(/HTTP\\/[\\d.]+\\s+(\\d{3})/);
+  const match = statusLine.match(/HTTP\/[\d.]+\s+(\d{3})/);
   return {
     status: match ? parseInt(match[1], 10) : 0,
     headers: head,
-    bodyText: parts.slice(bodyStart).join('\\n\\n'),
+    bodyText: parts.slice(bodyStart).join('\n\n'),
     rawResponse: task,
     source: 'native.hyperHttp(curl argv)'
   };
