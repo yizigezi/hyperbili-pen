@@ -132,7 +132,7 @@ static void perform(task *t) {
     free(header_output);free(body_output);return;
   }
   memcpy(t->output,header_output,header_len);
-  memcpy(t->output+header_len,"\\r\\n\\r\\n",4);
+  memcpy(t->output+header_len,"\r\n\r\n",4);
   memcpy(t->output+header_len+4,body_output,body_len);
   t->output[header_len+4+body_len]=0;
   free(header_output);free(body_output);
