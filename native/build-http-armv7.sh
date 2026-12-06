@@ -23,7 +23,7 @@ fi
 python3 - "$CA_FILE" "$CA_HEADER" <<'PY'
 import json, sys
 source, target = sys.argv[1], sys.argv[2]
-with open(source, "r", encoding="ascii", newline="") as f:
+with open(source, "r", encoding="utf-8", newline="") as f:
     lines = f.readlines()
 with open(target, "w", encoding="ascii", newline="\n") as f:
     f.write("#ifndef HYPERHTTP_CA_BUNDLE_GENERATED_H\n#define HYPERHTTP_CA_BUNDLE_GENERATED_H\n")
