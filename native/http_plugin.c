@@ -57,42 +57,86 @@ static char *read_child_output(int fd, size_t *length) {
   buf[used]=0; *length=used; return buf;
 }
 static void perform(task *t) {
-  int fds[2], status=0, cookie_fd=-1; pid_t pid; size_t out_len=0;
+  int fds[2], status=0, cookie_fd=-1, body_fd=-1;
+  pid_t pid;
+  size_t header_len=0, body_len=0, i, p=0;
   char cookie_path[]="/tmp/hyperhttp-cookie-XXXXXX";
-  char **argv; size_t argc=0, i, p=0;
-  /* curl receives argv directly: no shell, interpolation, or command-string execution. */
-  argc=20 + t->header_count*2 + (t->body ? 2 : 0);
+  char body_path[]="/tmp/hyperhttp-body-XXXXXX";
+  char *header_output=NULL, *body_output=NULL, **argv;
+  size_t argc=24 + t->header_count*2 + (t->body ? 2 : 0);
   argv=calloc(argc+1,sizeof(char*));
   if(!argv){snprintf(t->error,sizeof(t->error),"out of memory");return;}
-  argv[p++]="curl"; argv[p++]="-sS"; argv[p++]="-i";
-  /* Follow the Web crossDomain redirect chain and let curl's cookie engine
-     apply Set-Cookie according to domain/path rules on subsequent hops. */
-  argv[p++]="-L"; argv[p++]="--max-redirs"; argv[p++]="10";
-  argv[p++]="--cookie"; argv[p++]="";
-  argv[p++]="--cookie-jar";
+
+  /* Separate redirect headers from the final response body. This avoids
+     trying to infer hop boundaries from a mixed -i output stream. */
+  body_fd=mkstemp(body_path);
+  if(body_fd<0){snprintf(t->error,sizeof(t->error),"body temp file create failed (%d)",errno);free(argv);return;}
+  close(body_fd);
   cookie_fd=mkstemp(cookie_path);
-  if(cookie_fd<0){snprintf(t->error,sizeof(t->error),"cookie jar create failed (%d)",errno);free(argv);return;}
+  if(cookie_fd<0){snprintf(t->error,sizeof(t->error),"cookie jar create failed (%d)",errno);unlink(body_path);free(argv);return;}
   close(cookie_fd);
-  argv[p++]=cookie_path;
+
+  argv[p++]="curl"; argv[p++]="-sS";
+  argv[p++]="-L"; argv[p++]="--max-redirs"; argv[p++]="10";
+  /* Empty -b enables curl's in-memory cookie engine; -c persists the jar
+     only for this request so Set-Cookie is applied on subsequent hops. */
+  argv[p++]="--cookie"; argv[p++]="";
+  argv[p++]="--cookie-jar"; argv[p++]=cookie_path;
+  argv[p++]="--dump-header"; argv[p++]="-";
+  argv[p++]="--output"; argv[p++]=body_path;
   argv[p++]="--max-time"; argv[p++]="25";
   argv[p++]="--connect-timeout"; argv[p++]="10";
   argv[p++]="--request"; argv[p++]=t->method;
   for(i=0;i<t->header_count;i++){argv[p++]="-H";argv[p++]=t->headers[i];}
   if(t->body){argv[p++]="--data-binary";argv[p++]=t->body;}
   argv[p++]="--url"; argv[p++]=t->url; argv[p]=NULL;
-  if(pipe(fds)<0){snprintf(t->error,sizeof(t->error),"pipe failed (%d)",errno);unlink(cookie_path);free(argv);return;}
+
+  if(pipe(fds)<0){
+    snprintf(t->error,sizeof(t->error),"pipe failed (%d)",errno);
+    unlink(cookie_path);unlink(body_path);free(argv);return;
+  }
   pid=fork();
-  if(pid<0){snprintf(t->error,sizeof(t->error),"fork failed (%d)",errno);close(fds[0]);close(fds[1]);unlink(cookie_path);free(argv);return;}
+  if(pid<0){
+    snprintf(t->error,sizeof(t->error),"fork failed (%d)",errno);
+    close(fds[0]);close(fds[1]);unlink(cookie_path);unlink(body_path);free(argv);return;
+  }
   if(pid==0){
     int nullfd=open("/dev/null",O_WRONLY);
-    dup2(fds[1],STDOUT_FILENO); if(nullfd>=0){dup2(nullfd,STDERR_FILENO);close(nullfd);}
-    close(fds[0]);close(fds[1]);execvp("curl",argv);_exit(127);
+    dup2(fds[1],STDOUT_FILENO);
+    if(nullfd>=0){dup2(nullfd,STDERR_FILENO);close(nullfd);}
+    close(fds[0]);close(fds[1]);
+    execvp("curl",argv);
+    _exit(127);
   }
-  free(argv); close(fds[1]);
-  t->output=read_child_output(fds[0],&out_len); close(fds[0]);
+  free(argv);
+  close(fds[1]);
+  header_output=read_child_output(fds[0],&header_len);
+  close(fds[0]);
   while(waitpid(pid,&status,0)<0&&errno==EINTR){}
   unlink(cookie_path);
-  if(!t->output){snprintf(t->error,sizeof(t->error),"read curl output failed/response too large (%d)",errno);return;}
+
+  body_fd=open(body_path,O_RDONLY);
+  if(body_fd>=0){body_output=read_child_output(body_fd,&body_len);close(body_fd);}
+  unlink(body_path);
+  if(!header_output||!body_output){
+    snprintf(t->error,sizeof(t->error),"read curl headers/body failed or response too large (%d)",errno);
+    free(header_output);free(body_output);return;
+  }
+  if(header_len + body_len + 4 > OUTPUT_LIMIT){
+    snprintf(t->error,sizeof(t->error),"HTTP response exceeds %u bytes",OUTPUT_LIMIT);
+    free(header_output);free(body_output);return;
+  }
+  t->output=malloc(header_len+body_len+5);
+  if(!t->output){
+    snprintf(t->error,sizeof(t->error),"out of memory");
+    free(header_output);free(body_output);return;
+  }
+  memcpy(t->output,header_output,header_len);
+  memcpy(t->output+header_len,"\\r\\n\\r\\n",4);
+  memcpy(t->output+header_len+4,body_output,body_len);
+  t->output[header_len+4+body_len]=0;
+  free(header_output);free(body_output);
+
   if(WIFEXITED(status)&&WEXITSTATUS(status)==0)t->ok=1;
   else snprintf(t->error,sizeof(t->error),"curl failed (exit %d)",WIFEXITED(status)?WEXITSTATUS(status):-1);
 }
