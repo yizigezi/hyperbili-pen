@@ -113,12 +113,12 @@ static void perform(task *t) {
 
   if(pipe(fds)<0){
     snprintf(t->error,sizeof(t->error),"pipe failed (%d)",errno);
-    unlink(cookie_path);unlink(body_path);free(argv);return;
+    unlink(cookie_path);unlink(body_path);unlink(ca_path);free(argv);return;
   }
   pid=fork();
   if(pid<0){
     snprintf(t->error,sizeof(t->error),"fork failed (%d)",errno);
-    close(fds[0]);close(fds[1]);unlink(cookie_path);unlink(body_path);free(argv);return;
+    close(fds[0]);close(fds[1]);unlink(cookie_path);unlink(body_path);unlink(ca_path);free(argv);return;
   }
   if(pid==0){
     int nullfd=open("/dev/null",O_WRONLY);
