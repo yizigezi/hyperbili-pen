@@ -57,22 +57,32 @@ static char *read_child_output(int fd, size_t *length) {
   buf[used]=0; *length=used; return buf;
 }
 static void perform(task *t) {
-  int fds[2], status=0; pid_t pid; size_t out_len=0;
+  int fds[2], status=0, cookie_fd=-1; pid_t pid; size_t out_len=0;
+  char cookie_path[]="/tmp/hyperhttp-cookie-XXXXXX";
   char **argv; size_t argc=0, i, p=0;
   /* curl receives argv directly: no shell, interpolation, or command-string execution. */
-  argc=12 + t->header_count*2 + (t->body ? 2 : 0);
+  argc=20 + t->header_count*2 + (t->body ? 2 : 0);
   argv=calloc(argc+1,sizeof(char*));
   if(!argv){snprintf(t->error,sizeof(t->error),"out of memory");return;}
   argv[p++]="curl"; argv[p++]="-sS"; argv[p++]="-i";
+  /* Follow the Web crossDomain redirect chain and let curl's cookie engine
+     apply Set-Cookie according to domain/path rules on subsequent hops. */
+  argv[p++]="-L"; argv[p++]="--max-redirs"; argv[p++]="10";
+  argv[p++]="--cookie"; argv[p++]="";
+  argv[p++]="--cookie-jar";
+  cookie_fd=mkstemp(cookie_path);
+  if(cookie_fd<0){snprintf(t->error,sizeof(t->error),"cookie jar create failed (%d)",errno);free(argv);return;}
+  close(cookie_fd);
+  argv[p++]=cookie_path;
   argv[p++]="--max-time"; argv[p++]="25";
   argv[p++]="--connect-timeout"; argv[p++]="10";
   argv[p++]="--request"; argv[p++]=t->method;
   for(i=0;i<t->header_count;i++){argv[p++]="-H";argv[p++]=t->headers[i];}
   if(t->body){argv[p++]="--data-binary";argv[p++]=t->body;}
   argv[p++]="--url"; argv[p++]=t->url; argv[p]=NULL;
-  if(pipe(fds)<0){snprintf(t->error,sizeof(t->error),"pipe failed (%d)",errno);free(argv);return;}
+  if(pipe(fds)<0){snprintf(t->error,sizeof(t->error),"pipe failed (%d)",errno);unlink(cookie_path);free(argv);return;}
   pid=fork();
-  if(pid<0){snprintf(t->error,sizeof(t->error),"fork failed (%d)",errno);close(fds[0]);close(fds[1]);free(argv);return;}
+  if(pid<0){snprintf(t->error,sizeof(t->error),"fork failed (%d)",errno);close(fds[0]);close(fds[1]);unlink(cookie_path);free(argv);return;}
   if(pid==0){
     int nullfd=open("/dev/null",O_WRONLY);
     dup2(fds[1],STDOUT_FILENO); if(nullfd>=0){dup2(nullfd,STDERR_FILENO);close(nullfd);}
@@ -81,6 +91,7 @@ static void perform(task *t) {
   free(argv); close(fds[1]);
   t->output=read_child_output(fds[0],&out_len); close(fds[0]);
   while(waitpid(pid,&status,0)<0&&errno==EINTR){}
+  unlink(cookie_path);
   if(!t->output){snprintf(t->error,sizeof(t->error),"read curl output failed/response too large (%d)",errno);return;}
   if(WIFEXITED(status)&&WEXITSTATUS(status)==0)t->ok=1;
   else snprintf(t->error,sizeof(t->error),"curl failed (exit %d)",WIFEXITED(status)?WEXITSTATUS(status):-1);
