@@ -237,6 +237,7 @@ export const BilibiliClientLoginMethods = {
     this.sessData = null;
     this.biliJct = null;
     this.dedeUserID = null;
+    this.dedeUserID__ckMd5 = null;
     this.sid = null;
     this.accountInfo = null;
     await credential.remove();
