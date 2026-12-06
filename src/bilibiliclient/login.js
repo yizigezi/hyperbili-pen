@@ -146,6 +146,7 @@ export const BilibiliClientLoginMethods = {
       this.sessData = accountData.sessData;
       this.biliJct = accountData.biliJct;
       this.dedeUserID = accountData.dedeUserID;
+      this.dedeUserID__ckMd5 = accountData.dedeUserID__ckMd5 || null;
       this.sid = accountData.sid;
       logger.log('使用存储的账号数据登录');
       const valid = await this.updateAccountInfo();
@@ -180,7 +181,12 @@ export const BilibiliClientLoginMethods = {
 
           let crossDomainResponse;
           try {
-            crossDomainResponse = await http.rawRequest({ url: crossDomainUrl, method: 'GET', headers: this.getHeaders(), transport: 'native' });
+            const crossHeaders = this.getHeaders();
+            // Let curl's cookie engine handle redirect cookies; do not forward a
+            // manually supplied Cookie header to a different redirect host.
+            delete crossHeaders.Cookie;
+            delete crossHeaders.cookie;
+            crossDomainResponse = await http.rawRequest({ url: crossDomainUrl, method: 'GET', headers: crossHeaders, transport: 'native' });
             logger.log('跨域登录交换接口返回内容（敏感字段已脱敏）：\\n' + buildHttpResponseLogPreview(crossDomainResponse));
             await logger.flush();
           } catch (error) {
@@ -244,10 +250,12 @@ export const BilibiliClientLoginMethods = {
       const sessData = this.parseCookie(cookie, 'SESSDATA');
       const biliJct = this.parseCookie(cookie, 'bili_jct');
       const dedeUserID = this.parseCookie(cookie, 'DedeUserID');
+      const dedeUserID__ckMd5 = this.parseCookie(cookie, 'DedeUserID__ckMd5');
       const sid = this.parseCookie(cookie, 'sid');
       if (sessData) this.sessData = sessData;
       if (biliJct) this.biliJct = biliJct;
       if (dedeUserID) this.dedeUserID = dedeUserID;
+      if (dedeUserID__ckMd5) this.dedeUserID__ckMd5 = dedeUserID__ckMd5;
       if (sid) this.sid = sid;
     });
   },
@@ -276,6 +284,7 @@ export const BilibiliClientLoginMethods = {
         sessData: this.sessData,
         biliJct: this.biliJct,
         dedeUserID: this.dedeUserID,
+        dedeUserID__ckMd5: this.dedeUserID__ckMd5,
         sid: this.sid
       };
       if (!password) throw new Error('请先设置凭证库密码');
