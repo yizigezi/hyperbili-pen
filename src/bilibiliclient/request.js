@@ -25,6 +25,7 @@ export class BiliClient {
     this.sessData = null;
     this.biliJct = null;
     this.dedeUserID = null;
+    this.dedeUserID__ckMd5 = null;
     this.sid = null;
 
     // B站账号信息（nav 接口返回）
@@ -61,7 +62,9 @@ export class BiliClient {
   getCookieString() {
     let cookies = `buvid3=${this.buvid3}; buvid4=${this.buvid4}; `;
     if (this.sessData) {
-      cookies += `SESSDATA=${this.sessData}; bili_jct=${this.biliJct}; DedeUserID=${this.dedeUserID}; sid=${this.sid}; `;
+      cookies += `SESSDATA=${this.sessData}; bili_jct=${this.biliJct}; DedeUserID=${this.dedeUserID}; `;
+      if (this.dedeUserID__ckMd5) cookies += `DedeUserID__ckMd5=${this.dedeUserID__ckMd5}; `;
+      cookies += `sid=${this.sid}; `;
     }
     // 专栏保持旧版
     cookies += 'opus-goback=1';
