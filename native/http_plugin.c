@@ -91,7 +91,7 @@ static void perform(task *t) {
   if(ca_fd<0){snprintf(t->error,sizeof(t->error),"CA bundle temp file create failed (%d)",errno);unlink(cookie_path);unlink(body_path);unlink(ca_path);free(argv);return;}
   if(write_all_fd(ca_fd,HYPERHTTP_CA_BUNDLE,sizeof(HYPERHTTP_CA_BUNDLE)-1)<0){
     snprintf(t->error,sizeof(t->error),"write CA bundle failed (%d)",errno);
-    close(ca_fd);unlink(ca_path);unlink(cookie_path);unlink(body_path);free(argv);return;
+    close(ca_fd);unlink(ca_path);unlink(cookie_path);unlink(body_path);unlink(ca_path);free(argv);return;
   }
   close(ca_fd);
 
