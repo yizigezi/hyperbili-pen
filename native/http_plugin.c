@@ -1,4 +1,5 @@
 #include "quickjs.h"
+#include "ca_bundle_generated.h"
 #include <pthread.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -56,12 +57,23 @@ static char *read_child_output(int fd, size_t *length) {
   if(used==cap){char *next=realloc(buf,cap+1);if(!next){free(buf);return NULL;}buf=next;}
   buf[used]=0; *length=used; return buf;
 }
+static int write_all_fd(int fd, const char *data, size_t length) {
+  size_t offset=0;
+  while(offset<length) {
+    ssize_t n=write(fd,data+offset,length-offset);
+    if(n>0){offset+=(size_t)n;continue;}
+    if(n<0&&errno==EINTR)continue;
+    return -1;
+  }
+  return 0;
+}
 static void perform(task *t) {
-  int fds[2], status=0, cookie_fd=-1, body_fd=-1;
+  int fds[2], status=0, cookie_fd=-1, body_fd=-1, ca_fd=-1;
   pid_t pid;
   size_t header_len=0, body_len=0, i, p=0;
   char cookie_path[]="/tmp/hyperhttp-cookie-XXXXXX";
   char body_path[]="/tmp/hyperhttp-body-XXXXXX";
+  char ca_path[]="/tmp/hyperhttp-ca-XXXXXX";
   char *header_output=NULL, *body_output=NULL, **argv;
   size_t argc=24 + t->header_count*2 + (t->body ? 2 : 0);
   argv=calloc(argc+1,sizeof(char*));
@@ -75,6 +87,13 @@ static void perform(task *t) {
   cookie_fd=mkstemp(cookie_path);
   if(cookie_fd<0){snprintf(t->error,sizeof(t->error),"cookie jar create failed (%d)",errno);unlink(body_path);free(argv);return;}
   close(cookie_fd);
+  ca_fd=mkstemp(ca_path);
+  if(ca_fd<0){snprintf(t->error,sizeof(t->error),"CA bundle temp file create failed (%d)",errno);unlink(cookie_path);unlink(body_path);unlink(ca_path);free(argv);return;}
+  if(write_all_fd(ca_fd,HYPERHTTP_CA_BUNDLE,sizeof(HYPERHTTP_CA_BUNDLE)-1)<0){
+    snprintf(t->error,sizeof(t->error),"write CA bundle failed (%d)",errno);
+    close(ca_fd);unlink(ca_path);unlink(cookie_path);unlink(body_path);free(argv);return;
+  }
+  close(ca_fd);
 
   argv[p++]="curl"; argv[p++]="-sS";
   argv[p++]="-L"; argv[p++]="--max-redirs"; argv[p++]="10";
@@ -82,6 +101,7 @@ static void perform(task *t) {
      only for this request so Set-Cookie is applied on subsequent hops. */
   argv[p++]="--cookie"; argv[p++]="";
   argv[p++]="--cookie-jar"; argv[p++]=cookie_path;
+  argv[p++]="--cacert"; argv[p++]=ca_path;
   argv[p++]="--dump-header"; argv[p++]="-";
   argv[p++]="--output"; argv[p++]=body_path;
   argv[p++]="--max-time"; argv[p++]="25";
@@ -113,7 +133,7 @@ static void perform(task *t) {
   header_output=read_child_output(fds[0],&header_len);
   close(fds[0]);
   while(waitpid(pid,&status,0)<0&&errno==EINTR){}
-  unlink(cookie_path);
+  unlink(cookie_path);unlink(ca_path);
 
   body_fd=open(body_path,O_RDONLY);
   if(body_fd>=0){body_output=read_child_output(body_fd,&body_len);close(body_fd);}
