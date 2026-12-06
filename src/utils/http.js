@@ -139,28 +139,16 @@ async function requestViaNative({ url, method, headers, body }) {
     };
     poll();
   });
-  // curl -i -L emits one HTTP header block for every redirect hop.
-  // Keep Set-Cookie from every hop, but expose ordinary headers/status from the final hop.
-  const statusRe = /^HTTP\\/[^\\r\\n]+/gm;
-  const blocks = [];
-  let statusMatch;
-  while ((statusMatch = statusRe.exec(task)) !== null) {
-    const headerStart = statusMatch.index + statusMatch[0].length;
-    let sep = task.indexOf('\\r\\n\\r\\n', headerStart);
-    let sepLength = 4;
-    if (sep < 0) { sep = task.indexOf('\\n\\n', headerStart); sepLength = 2; }
-    if (sep < 0) continue;
-    blocks.push({
-      statusLine: statusMatch[0],
-      headerText: task.slice(headerStart, sep),
-      bodyStart: sep + sepLength
-    });
-  }
+  // curl --dump-header captures every redirect hop; the final body is appended separately by C.
+  const parts = task.split(/\r?\n\r?\n/);
+  const headerBlocks = parts.filter(part => /^HTTP\//.test(part));
   const head = {};
   const allSetCookies = [];
-  for (let b = 0; b < blocks.length; b++) {
-    const target = b === blocks.length - 1 ? head : null;
-    for (const line of blocks[b].headerText.split(/\\r?\\n/)) {
+  for (let i = 0; i < headerBlocks.length; i++) {
+    const target = i === headerBlocks.length - 1 ? head : null;
+    const lines = headerBlocks[i].split(/\r?\n/);
+    for (let j = 1; j < lines.length; j++) {
+      const line = lines[j];
       const idx = line.indexOf(':');
       if (idx <= 0) continue;
       const k = line.slice(0, idx).trim().toLowerCase();
@@ -173,12 +161,12 @@ async function requestViaNative({ url, method, headers, body }) {
     }
   }
   if (allSetCookies.length) head['set-cookie'] = allSetCookies;
-  const finalBlock = blocks.length ? blocks[blocks.length - 1] : null;
-  const match = finalBlock && finalBlock.statusLine.match(/HTTP\\/[\\d.]+\\s+(\\d{3})/);
+  const finalBlock = headerBlocks.length ? headerBlocks[headerBlocks.length - 1] : '';
+  const match = finalBlock.match(/HTTP\/[\d.]+\s+(\d{3})/);
   return {
     status: match ? parseInt(match[1], 10) : 0,
     headers: head,
-    bodyText: finalBlock ? task.slice(finalBlock.bodyStart) : '',
+    bodyText: parts.slice(headerBlocks.length).join('\r\n\r\n'),
     rawResponse: task,
     source: 'native.hyperHttp(curl redirect chain)'
   };
