@@ -139,44 +139,59 @@ async function requestViaNative({ url, method, headers, body }) {
     };
     poll();
   });
-  const parts = task.split(/\r?\n\r?\n/);
-  let headBlock = '', bodyStart = 0;
-  for (let i = 0; i < parts.length; i++) {
-    if (/^HTTP\//.test(parts[i])) { headBlock = parts[i]; bodyStart = i + 1; break; }
+  // curl -i -L emits one HTTP header block for every redirect hop.
+  // Keep Set-Cookie from every hop, but expose ordinary headers/status from the final hop.
+  const statusRe = /^HTTP\\/[^\\r\\n]+/gm;
+  const blocks = [];
+  let statusMatch;
+  while ((statusMatch = statusRe.exec(task)) !== null) {
+    const headerStart = statusMatch.index + statusMatch[0].length;
+    let sep = task.indexOf('\\r\\n\\r\\n', headerStart);
+    let sepLength = 4;
+    if (sep < 0) { sep = task.indexOf('\\n\\n', headerStart); sepLength = 2; }
+    if (sep < 0) continue;
+    blocks.push({
+      statusLine: statusMatch[0],
+      headerText: task.slice(headerStart, sep),
+      bodyStart: sep + sepLength
+    });
   }
   const head = {};
-  const lines = headBlock.split(/\r?\n/);
-  const statusLine = lines.shift() || '';
-  for (const line of lines) {
-    const idx = line.indexOf(':');
-    if (idx <= 0) continue;
-    const k = line.slice(0, idx).trim().toLowerCase();
-    const v = line.slice(idx + 1).trim();
-    if (k === 'set-cookie') {
-      if (!Array.isArray(head[k])) head[k] = [];
-      head[k].push(v);
-    } else if (head[k]) {
-      head[k] = Array.isArray(head[k]) ? head[k].concat(v) : [head[k], v].join(', ');
-    } else head[k] = v;
+  const allSetCookies = [];
+  for (let b = 0; b < blocks.length; b++) {
+    const target = b === blocks.length - 1 ? head : null;
+    for (const line of blocks[b].headerText.split(/\\r?\\n/)) {
+      const idx = line.indexOf(':');
+      if (idx <= 0) continue;
+      const k = line.slice(0, idx).trim().toLowerCase();
+      const v = line.slice(idx + 1).trim();
+      if (k === 'set-cookie') allSetCookies.push(v);
+      else if (target) {
+        if (target[k]) target[k] = Array.isArray(target[k]) ? target[k].concat(v) : [target[k], v];
+        else target[k] = v;
+      }
+    }
   }
-  const match = statusLine.match(/HTTP\/[\d.]+\s+(\d{3})/);
+  if (allSetCookies.length) head['set-cookie'] = allSetCookies;
+  const finalBlock = blocks.length ? blocks[blocks.length - 1] : null;
+  const match = finalBlock && finalBlock.statusLine.match(/HTTP\\/[\\d.]+\\s+(\\d{3})/);
   return {
     status: match ? parseInt(match[1], 10) : 0,
     headers: head,
-    bodyText: parts.slice(bodyStart).join('\n\n'),
+    bodyText: finalBlock ? task.slice(finalBlock.bodyStart) : '',
     rawResponse: task,
-    source: 'native.hyperHttp(curl argv)'
+    source: 'native.hyperHttp(curl redirect chain)'
   };
 }
 
 // ---- 对外接口 ----
 
 export async function rawRequest({ url, method, headers, body, transport }) {
-  // 显式指定 curl 时只走 execShell(curl)，绝不回退到可能自动跟随重定向的 Falcon。
-  // curl 默认不跟随 3xx；这里也不添加 -L/--location。
-  const tiers = transport === 'curl'
-    ? [requestViaCurl]
-    : [requestViaFalconHttp, requestViaHttpModule, requestViaCurl];
+  // crossDomain 明确指定 native：必须走 C JSAPI + 系统 curl，不能回退到 Falcon。
+  // 普通 API 请求仍优先使用 Falcon，只有其不可用时才尝试原生传输。
+  const tiers = (transport === 'native' || transport === 'curl')
+    ? [requestViaNative]
+    : [requestViaFalconHttp, requestViaHttpModule, requestViaNative];
   let lastErr = null;
   for (const tier of tiers) {
     try {
