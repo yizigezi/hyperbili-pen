@@ -310,8 +310,11 @@ export default {
 
 <style lang="less">
 @import '../../styles/hyper.less';
+@import '../../styles/material.less';
 
 .page {
+  font-family: "HarmonyOS Sans";
+  background-color: #000000;
   width: 100%;
   height: 100%;
   padding: 0;
@@ -570,4 +573,16 @@ export default {
 .toast-text {
   font-size: 13px;
 }
+
+/* HyperFile index visual language with HyperBili's pink accent. */
+.screen { font-family: "HarmonyOS Sans"; }
+.key-info { padding: 14px; border-radius: 24px; background-color: #171717; }
+.keypad { padding: 10px 12px; border-radius: 24px; background-color: #171717; }
+.number-key { height: 44px; border-radius: 14px; background-color: #303030; }
+.number-key-action { background-color: #222222; }
+.number-key-pressed { background-color: #ff7da8; }
+.primary-button { background-color: #ff7da8; border-radius: 22px; }
+.preview-button { background-color: #303030; border-radius: 22px; }
+.qr-card { border-radius: 22px; }
+.response-panel { background-color: #171717; border-radius: 18px; }
 </style>
