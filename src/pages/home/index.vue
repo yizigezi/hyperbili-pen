@@ -77,9 +77,11 @@
 
 <script>
 import biliclient from '../../bilibiliclient/index.js'
+import TopNav from '../../components/TopNav.vue'
 
 export default {
   name: 'home',
+  components: { TopNav },
   data() {
     return {
       accountInfo: null,
