@@ -29,9 +29,11 @@
 
 <script>
 import biliclient from '../../bilibiliclient/index.js'
+import TopNav from '../../components/TopNav.vue'
 
 export default {
   name: 'dynamic',
+  components: { TopNav },
   data() {
     return {
       items: [],
