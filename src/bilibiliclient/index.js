@@ -7,6 +7,7 @@ import { BilibiliClientLoginMethods } from './login.js';
 import { BilibiliClientMessageMethods } from './message.js';
 import { BilibiliClientUserMethods } from './user.js';
 import { BilibiliClientDynamicMethods } from './dynamic.js';
+import { BilibiliClientVideoMethods } from './video.js';
 
 // 将各模块的方法添加到 BilibiliClient 的 prototype 上
 Object.assign(
@@ -14,7 +15,8 @@ Object.assign(
   BilibiliClientLoginMethods,
   BilibiliClientMessageMethods,
   BilibiliClientUserMethods,
-  BilibiliClientDynamicMethods
+  BilibiliClientDynamicMethods,
+  BilibiliClientVideoMethods
 );
 
 // 全局单例（对应原版 global.biliclient）
