@@ -2,7 +2,9 @@
   "pages": {
     "index": "pages/login/index.vue",
     "home": "pages/home/index.vue",
+    "dynamic": "pages/dynamic/index.vue",
     "dmlist": "pages/dmlist/index.vue",
-    "dmpage": "pages/dmpage/index.vue"
+    "dmpage": "pages/dmpage/index.vue",
+    "mypage": "pages/mypage/index.vue"
   }
 }

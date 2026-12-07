@@ -28,6 +28,8 @@
       <div class="bottom-space"></div>
     </scroll>
 
+    <BottomNav active="dmlist" />
+
     <div class="toast" v-if="toast">
       <text class="toast-text">{{ toast }}</text>
     </div>
@@ -36,9 +38,11 @@
 
 <script>
 import biliclient from '../../bilibiliclient/index.js'
+import BottomNav from '../../components/BottomNav.vue'
 
 export default {
   name: 'dmlist',
+  components: { BottomNav },
   data() {
     return {
       sessions: [],
@@ -150,6 +154,7 @@ export default {
 }
 
 .scroll {
+  flex: 1;
   width: 100%;
   flex-direction: column;
   align-items: center;

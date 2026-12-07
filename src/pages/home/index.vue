@@ -1,25 +1,30 @@
 <template>
   <div class="page">
-    <div class="welcome">
-      <image class="avatar" :src="accountInfo && accountInfo.face ? accountInfo.face + '@96w_96h' : '/assets/fullgray.png'" />
-      <text class="title">{{ accountInfo ? accountInfo.uname : '澎湃哔哩' }}</text>
-      <text class="description">已通过加密凭证登录</text>
-    </div>
+    <div class="main-content">
+      <div class="welcome">
+        <image class="avatar" :src="accountInfo && accountInfo.face ? accountInfo.face + '@96w_96h' : '/assets/fullgray.png'" />
+        <text class="title">{{ accountInfo ? accountInfo.uname : '澎湃哔哩' }}</text>
+        <text class="description">{{ accountInfo ? '账号已验证' : '本地凭证已解锁' }}</text>
+      </div>
 
-    <div class="feature" @click="OpenMessages">
-      <text class="feature-title">私信</text>
-      <text class="feature-description">查看会话并继续聊天</text>
-    </div>
+      <div class="feature" @click="OpenMessages">
+        <text class="feature-title">私信</text>
+        <text class="feature-description">查看会话并继续聊天</text>
+      </div>
 
-    <text class="status" v-if="status">{{ status }}</text>
+      <text class="offline-status" v-if="status">{{ status }}</text>
+    </div>
+    <BottomNav active="home" />
   </div>
 </template>
 
 <script>
 import biliclient from '../../bilibiliclient/index.js'
+import BottomNav from '../../components/BottomNav.vue'
 
 export default {
   name: 'home',
+  components: { BottomNav },
   data() {
     return {
       accountInfo: null,
@@ -63,6 +68,11 @@ export default {
   padding: 24px 12px;
 }
 
+.main-content {
+  width: 100%;
+  flex: 1;
+}
+
 .avatar {
   width: 72px;
   height: 72px;
@@ -87,5 +97,11 @@ export default {
   margin-top: 6px;
   font-size: 14px;
   color: #dddddd;
+}
+
+.offline-status {
+  margin: 14px 18px;
+  font-size: 13px;
+  color: #ffb4ce;
 }
 </style>
