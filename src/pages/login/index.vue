@@ -578,6 +578,7 @@ export default {
 .screen { font-family: "HarmonyOS Sans"; }
 .key-info { padding: 14px; border-radius: 24px; background-color: #171717; }
 .keypad { padding: 10px 12px; border-radius: 24px; background-color: #171717; }
+.key-row { height: 48px; margin-top: 4px; }
 .number-key { height: 44px; border-radius: 14px; background-color: #303030; }
 .number-key-action { background-color: #222222; }
 .number-key-pressed { background-color: #ff7da8; }
