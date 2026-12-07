@@ -24,7 +24,7 @@
                   <div class="video-copy">
                     <text class="video-title">{{ video.title || '标题暂缺' }}</text>
                     <text class="video-owner" v-if="VideoOwner(video)">{{ VideoOwner(video) }}</text>
-                    <text class="video-meta">{{ VideoDate(video) }}<text v-if="VideoViews(video)"> · {{ VideoViews(video) }} 播放</text></text>
+                    <text class="video-meta">{{ VideoDate(video) }}{{ VideoViews(video) ? ' · ' + VideoViews(video) + ' 播放' : '' }}</text>
                   </div>
                 </div>
               </div>
