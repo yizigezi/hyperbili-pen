@@ -1,35 +1,26 @@
 <template>
-  <div class="page">
-    <scroll class="profile-scroll" scroll-y="true">
-      <div class="profile-header">
+  <div class="app-page">
+    <TopNav active="mypage" />
+    <div class="page-body profile-body">
+      <div class="profile-card">
         <image class="profile-avatar" :src="accountInfo && accountInfo.face ? accountInfo.face + '@106w_106h' : '/assets/fullgray.png'" />
-        <text class="profile-name">{{ accountInfo ? accountInfo.uname : '我的账号' }}</text>
-        <text class="profile-id" v-if="accountInfo">UID {{ accountInfo.mid }}</text>
-        <text class="profile-sign" v-if="accountInfo && accountInfo.sign">{{ accountInfo.sign }}</text>
-      </div>
-
-      <div class="profile-action" @click="OpenMessages">
-        <text class="action-icon">信</text>
-        <div class="action-copy">
-          <text class="action-title">私信</text>
-          <text class="action-description">打开真实私信会话列表</text>
+        <div class="profile-copy">
+          <text class="profile-name">{{ accountInfo ? accountInfo.uname : '我的账号' }}</text>
+          <text class="profile-id" v-if="accountInfo">UID {{ accountInfo.mid }}</text>
+          <text class="profile-sign" v-if="accountInfo && accountInfo.sign">{{ accountInfo.sign }}</text>
         </div>
-        <text class="action-arrow">›</text>
       </div>
-
+      <div class="profile-actions"><div class="profile-action-card" @click="OpenMessages"><text class="profile-action-title">私信</text></div></div>
       <text class="profile-status" v-if="status">{{ status }}</text>
-    </scroll>
-    <BottomNav active="mypage" />
+    </div>
   </div>
 </template>
 
 <script>
 import biliclient from '../../bilibiliclient/index.js'
-import BottomNav from '../../components/BottomNav.vue'
 
 export default {
   name: 'mypage',
-  components: { BottomNav },
   data() {
     return {
       accountInfo: null,
@@ -66,90 +57,17 @@ export default {
 
 <style lang="less">
 @import '../../styles/hyper.less';
-
-.profile-scroll {
-  width: 100%;
-  flex: 1;
-}
-
-.profile-header {
-  width: 100%;
-  align-items: center;
-  padding: 22px 18px;
-}
-
-.profile-avatar {
-  width: 78px;
-  height: 78px;
-  border-radius: 39px;
-}
-
-.profile-name {
-  margin-top: 10px;
-  font-size: 21px;
-  font-weight: 600;
-  color: #ffffff;
-}
-
-.profile-id {
-  margin-top: 5px;
-  font-size: 13px;
-  color: #999999;
-}
-
-.profile-sign {
-  margin-top: 8px;
-  font-size: 13px;
-  color: #cccccc;
-  text-align: center;
-}
-
-.profile-action {
-  width: 94%;
-  min-height: 62px;
-  margin: 8px 3%;
-  padding: 10px 12px;
-  flex-direction: row;
-  align-items: center;
-  border-radius: 8px;
-  background-color: #191919;
-}
-
-.action-icon {
-  width: 34px;
-  height: 34px;
-  padding-top: 7px;
-  border-radius: 17px;
-  background-color: #2a1a21;
-  font-size: 14px;
-  color: #ff7da8;
-  text-align: center;
-}
-
-.action-copy {
-  flex: 1;
-  margin-left: 10px;
-}
-
-.action-title {
-  font-size: 15px;
-  color: #ffffff;
-}
-
-.action-description {
-  margin-top: 4px;
-  font-size: 12px;
-  color: #999999;
-}
-
-.action-arrow {
-  font-size: 22px;
-  color: #888888;
-}
-
-.profile-status {
-  margin: 14px 18px;
-  font-size: 13px;
-  color: #ffb4ce;
-}
+@import '../../styles/material.less';
+.app-page { font-family: "HarmonyOS Sans"; background-color: #000000; }
+.profile-body { padding: 12px 16px; flex-direction: column; }
+.profile-card { width: 100%; min-height: 112px; padding: 16px 20px; border-radius: 24px; background-color: #171717; flex-direction: row; align-items: center; }
+.profile-avatar { width: 76px; height: 76px; border-radius: 38px; }
+.profile-copy { flex: 1; margin-left: 16px; }
+.profile-name { color: #ffffff; font-size: 21px; font-weight: bold; }
+.profile-id { color: #aaa0a5; font-size: 12px; margin-top: 6px; }
+.profile-sign { color: #c5bfc4; font-size: 12px; margin-top: 6px; }
+.profile-actions { width: 100%; flex-direction: row; margin-top: 10px; }
+.profile-action-card { width: 220px; height: 76px; padding: 16px; border-radius: 20px; background-color: #171717; justify-content: center; }
+.profile-action-title { color: #ff7da8; font-size: 17px; font-weight: bold; }
+.profile-status { color: #ffb4ce; font-size: 12px; margin-top: 10px; }
 </style>
