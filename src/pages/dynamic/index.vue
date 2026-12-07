@@ -1,57 +1,37 @@
 <template>
-  <div class="page">
-    <div class="page-header">
-      <text class="page-title">动态</text>
-      <div class="refresh-button" @click="LoadDynamics">
-        <text class="refresh-text">{{ loading ? '加载中…' : '刷新' }}</text>
-      </div>
-    </div>
-
-    <scroll class="dynamic-scroll" scroll-y="true">
-      <div class="state-panel" v-if="loading && items.length === 0">
-        <text class="state-text">正在加载关注动态…</text>
-      </div>
-      <div class="state-panel" v-else-if="error && items.length === 0">
-        <text class="state-text">{{ error }}</text>
-        <div class="retry-button" @click="LoadDynamics">
-          <text class="retry-text">重试</text>
+  <div class="app-page">
+    <TopNav active="dynamic" />
+    <div class="page-body dynamic-body">
+      <scroller class="dynamic-scroll" scroll-y="true" show-scrollbar="false">
+        <div class="local-status" v-if="loading && items.length === 0"><text class="empty-text">正在加载关注动态…</text></div>
+        <div class="local-status" v-else-if="error && items.length === 0">
+          <text class="error-text">{{ error }}</text>
+          <div class="pill-btn" @click="LoadDynamics"><text class="pill-text">重试</text></div>
         </div>
-      </div>
-      <div class="state-panel" v-else-if="items.length === 0">
-        <text class="state-text">暂时没有可显示的动态</text>
-      </div>
-
-      <div class="dynamic-list" v-else>
-        <div class="dynamic-card" v-for="(item, index) in items" :key="item.id_str || item.id || index">
-          <div class="author-row">
-            <image class="author-face" :src="AuthorFace(item)" />
-            <div class="author-info">
-              <text class="author-name">{{ AuthorName(item) }}</text>
-              <text class="author-action">{{ AuthorAction(item) }}</text>
+        <div class="local-status" v-else-if="items.length === 0"><text class="empty-text">暂时没有可显示的动态</text></div>
+        <div class="dynamic-list" v-else>
+          <div class="dynamic-card" v-for="(item, index) in items" :key="item.id_str || item.id || index">
+            <div class="author-row">
+              <image class="author-face" :src="AuthorFace(item)" />
+              <div class="author-info"><text class="author-name">{{ AuthorName(item) }}</text><text class="author-action">{{ AuthorAction(item) }}</text></div>
+              <text class="publish-time">{{ PublishTime(item) }}</text>
             </div>
-            <text class="publish-time">{{ PublishTime(item) }}</text>
+            <text class="dynamic-text" v-if="DynamicText(item)">{{ DynamicText(item) }}</text>
+            <image class="dynamic-image" v-if="DynamicImage(item)" :src="DynamicImage(item)" />
           </div>
-          <text class="dynamic-text" v-if="DynamicText(item)">{{ DynamicText(item) }}</text>
-          <image class="dynamic-image" v-if="DynamicImage(item)" :src="DynamicImage(item)" />
+          <div class="list-footer"><text class="footer-text" v-if="loading">正在更新…</text><text class="footer-text" v-else-if="error">{{ error }}</text></div>
         </div>
-        <div class="list-footer">
-          <text class="footer-text" v-if="loading">正在更新…</text>
-          <text class="footer-text" v-else-if="error">{{ error }}</text>
-        </div>
-      </div>
-    </scroll>
-
-    <BottomNav active="dynamic" />
+      </scroller>
+      <div class="dynamic-refresh" @click="LoadDynamics"><text class="dynamic-refresh-label">{{ loading ? '加载中…' : '刷新' }}</text></div>
+    </div>
   </div>
 </template>
 
 <script>
 import biliclient from '../../bilibiliclient/index.js'
-import BottomNav from '../../components/BottomNav.vue'
 
 export default {
   name: 'dynamic',
-  components: { BottomNav },
   data() {
     return {
       items: [],
@@ -138,132 +118,22 @@ export default {
 
 <style lang="less">
 @import '../../styles/hyper.less';
-
-.page-header {
-  width: 100%;
-  height: 54px;
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 16px;
-}
-
-.page-title {
-  font-size: 21px;
-  font-weight: 600;
-  color: #ffffff;
-}
-
-.refresh-button {
-  padding: 8px 12px;
-}
-
-.refresh-text {
-  font-size: 15px;
-  color: #ff7da8;
-}
-
-.dynamic-scroll {
-  width: 100%;
-  flex: 1;
-}
-
-.state-panel {
-  width: 100%;
-  min-height: 120px;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
-}
-
-.state-text {
-  font-size: 15px;
-  color: #aaaaaa;
-  text-align: center;
-}
-
-.retry-button {
-  margin-top: 12px;
-  padding: 8px 16px;
-  border-radius: 6px;
-  background-color: #ff7da8;
-}
-
-.retry-text {
-  font-size: 14px;
-  color: #ffffff;
-}
-
-.dynamic-list {
-  width: 100%;
-  padding: 0 12px;
-}
-
-.dynamic-card {
-  width: 100%;
-  margin-top: 10px;
-  padding: 12px;
-  border-radius: 10px;
-  background-color: #191919;
-}
-
-.author-row {
-  width: 100%;
-  flex-direction: row;
-  align-items: center;
-}
-
-.author-face {
-  width: 38px;
-  height: 38px;
-  border-radius: 19px;
-}
-
-.author-info {
-  flex: 1;
-  margin-left: 9px;
-}
-
-.author-name {
-  font-size: 15px;
-  font-weight: 600;
-  color: #ffffff;
-}
-
-.author-action {
-  margin-top: 3px;
-  font-size: 12px;
-  color: #aaaaaa;
-}
-
-.publish-time {
-  font-size: 11px;
-  color: #777777;
-}
-
-.dynamic-text {
-  margin-top: 10px;
-  font-size: 14px;
-  color: #eeeeee;
-}
-
-.dynamic-image {
-  width: 100%;
-  height: 120px;
-  margin-top: 8px;
-  border-radius: 6px;
-  object-fit: cover;
-}
-
-.list-footer {
-  width: 100%;
-  min-height: 34px;
-  align-items: center;
-  justify-content: center;
-}
-
-.footer-text {
-  font-size: 12px;
-  color: #999999;
-}
+@import '../../styles/material.less';
+.app-page { font-family: "HarmonyOS Sans"; background-color: #000000; }
+.dynamic-body { padding: 8px 14px; min-height: 0; }
+.dynamic-scroll { width: 100%; height: 100%; }
+.dynamic-list { width: 100%; flex-direction: column; }
+.dynamic-card { width: 100%; margin-bottom: 9px; padding: 12px; border-radius: 20px; background-color: #171717; flex-direction: column; }
+.author-row { width: 100%; flex-direction: row; align-items: center; }
+.author-face { width: 42px; height: 42px; border-radius: 21px; }
+.author-info { flex: 1; margin-left: 10px; }
+.author-name { color: #ffffff; font-size: 15px; font-weight: bold; }
+.author-action { color: #aaa0a5; font-size: 11px; margin-top: 3px; }
+.publish-time { color: #8c8589; font-size: 10px; }
+.dynamic-text { color: #eeeeee; font-size: 14px; margin-top: 9px; }
+.dynamic-image { width: 100%; height: 118px; margin-top: 8px; border-radius: 14px; object-fit: cover; }
+.list-footer { width: 100%; min-height: 28px; align-items: center; justify-content: center; }
+.footer-text { color: #999999; font-size: 11px; }
+.dynamic-refresh { position: absolute; right: 16px; top: 8px; height: 34px; padding: 0 14px; border-radius: 17px; align-items: center; justify-content: center; background-color: #29202a; }
+.dynamic-refresh-label { color: #ff7da8; font-size: 12px; font-weight: bold; }
 </style>
