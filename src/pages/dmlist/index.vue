@@ -22,8 +22,8 @@
           :src="(session_cards[item.talker_id] && session_cards[item.talker_id].face ? session_cards[item.talker_id].face + '@75w_75h' : '/assets/fullgray.png')" />
         <div class="infoarea">
           <text class="username">{{ (session_cards[item.talker_id] && session_cards[item.talker_id].name) || item.talker_id }}</text>
-          <text class="lastmsg">{{ LastMsgText(item) }}</text>
         </div>
+        <div class="unread-dot" v-if="HasUnread(item)"></div>
       </div>
       <div class="bottom-space"></div>
     </scroll>
@@ -64,14 +64,8 @@ export default {
     onShow() {
       this.InitSessions()
     },
-    LastMsgText(item) {
-      if (!item.last_msg || !item.last_msg.content) return '暂无消息'
-      try {
-        const c = JSON.parse(item.last_msg.content)
-        return c.content || c.reply_content || c.text || '暂无消息'
-      } catch (e) {
-        return '暂无消息'
-      }
+    HasUnread(item) {
+      return Number(item && item.unread_count) > 0
     },
     async InitSessions() {
       this.loading = true
@@ -172,8 +166,8 @@ export default {
 
 .user {
   margin-top: 10px;
-  min-height: 100px;
-  border-radius: 20px;
+  min-height: 82px;
+  border-radius: 16px;
   background-color: #222222;
   flex-direction: row;
   width: 92%;
@@ -182,8 +176,8 @@ export default {
 }
 
 .userface {
-  width: 70px;
-  height: 70px;
+  width: 58px;
+  height: 58px;
   object-fit: scale-down;
   margin-left: 10px;
   border-radius: 50%;
@@ -197,20 +191,19 @@ export default {
 }
 
 .username {
-  font-size: 22px;
+  font-size: 19px;
   font-weight: 600;
   max-height: 36px;
   text-overflow: ellipsis;
   color: #ffffff;
 }
 
-.lastmsg {
-  font-size: 16px;
-  font-weight: 600;
-  margin-top: 6px;
-  max-height: 44px;
-  text-overflow: ellipsis;
-  color: #585858;
+.unread-dot {
+  width: 10px;
+  height: 10px;
+  margin-right: 8px;
+  border-radius: 5px;
+  background-color: #ff4d4f;
 }
 
 .bottom-space {

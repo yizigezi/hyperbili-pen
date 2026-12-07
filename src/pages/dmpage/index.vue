@@ -67,6 +67,7 @@
 
 <script>
 import biliclient from '../../bilibiliclient/index.js'
+import { input } from '../../services/input.js'
 
 const REFRESH_MS = 3000
 
@@ -81,6 +82,8 @@ export default {
       preview: false,
       messages: [],
       input_text: '',
+      inputOpening: false,
+      inputGeneration: 0,
       loading: true,
       toast: '',
       refreshToken: null
@@ -148,6 +151,15 @@ export default {
       this.loading = false
     },
     onDestroy() {
+      this.inputGeneration += 1
+      this.inputOpening = false
+      input.dispose()
+      this.$page.clearTimer(this.refreshToken)
+    },
+    onUnload() {
+      this.inputGeneration += 1
+      this.inputOpening = false
+      input.dispose()
       this.$page.clearTimer(this.refreshToken)
     },
     ParseContent(content, field = 'content') {
@@ -158,27 +170,32 @@ export default {
         return ''
       }
     },
-    OpenSystemInput() {
-      const falcon = (typeof $falcon !== 'undefined' && $falcon) ||
-        (typeof window !== 'undefined' && window.$falcon)
-      if (!falcon || typeof falcon.showSoftInput !== 'function') {
-        this.showToast('当前固件未提供系统输入法接口')
-        return
-      }
+    async OpenSystemInput() {
+      if (this.inputOpening) return
+      const generation = ++this.inputGeneration
+      this.inputOpening = true
       try {
-        falcon.showSoftInput({
-          type: 'text',
+        const result = await input.open({
+          value: this.input_text,
           placeholder: '输入私信内容',
-          onConfirm: (value) => {
-            // Falcon 输入法回调通常直接返回文本；兼容对象形式的回传值。
-            const text = typeof value === 'string'
-              ? value
-              : (value && (value.text || value.value || value.content)) || ''
-            this.input_text = String(text)
-          }
+          maxlength: 200,
+          page: this.$page
         })
+        if (generation !== this.inputGeneration) return
+        if (result && result.confirmed === true) {
+          this.input_text = typeof result.text === 'string' ? result.text : ''
+        } else if (result && result.error) {
+          const messages = {
+            IM_UNAVAILABLE: '当前固件未提供系统输入法接口',
+            IM_START_FAIL: '启动系统输入法失败',
+            IM_TIMEOUT: '系统输入法等待超时'
+          }
+          this.showToast(messages[result.error] || '系统输入法不可用')
+        }
       } catch (error) {
         this.showToast('调用系统输入法失败：' + (error && error.message ? error.message : error))
+      } finally {
+        if (generation === this.inputGeneration) this.inputOpening = false
       }
     },
     async SendMsg() {
