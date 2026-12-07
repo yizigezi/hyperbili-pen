@@ -2,6 +2,7 @@
   <div class="app-page">
     <TopNav active="mypage" />
     <div class="page-body profile-body">
+      <scroller class="profile-scroll" scroll-y="true" show-scrollbar="false">
       <div class="profile-card">
         <image class="profile-avatar" :src="accountInfo && accountInfo.face ? accountInfo.face + '@106w_106h' : '/assets/fullgray.png'" />
         <div class="profile-copy">
@@ -12,6 +13,7 @@
       </div>
       <div class="profile-actions"><div class="profile-action-card" @click="OpenMessages"><text class="profile-action-title">私信</text></div></div>
       <text class="profile-status" v-if="status">{{ status }}</text>
+      </scroller>
     </div>
   </div>
 </template>
@@ -60,8 +62,9 @@ export default {
 <style lang="less">
 @import '../../styles/hyper.less';
 @import '../../styles/material.less';
-.app-page { font-family: "HarmonyOS Sans"; background-color: #000000; }
-.profile-body { padding: 12px 16px; flex-direction: column; }
+.app-page { width: 100%; height: 100%; min-height: 0; flex-direction: column; font-family: "HarmonyOS Sans"; background-color: #000000; }
+.profile-body { flex: 1; width: 100%; min-height: 0; padding: 12px 16px; flex-direction: column; }
+.profile-scroll { width: 100%; flex: 1; min-height: 0; }
 .profile-card { width: 100%; min-height: 112px; padding: 16px 20px; border-radius: 24px; background-color: #171717; flex-direction: row; align-items: center; }
 .profile-avatar { width: 76px; height: 76px; border-radius: 38px; }
 .profile-copy { flex: 1; margin-left: 16px; }

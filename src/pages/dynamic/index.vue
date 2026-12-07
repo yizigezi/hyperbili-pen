@@ -121,9 +121,9 @@ export default {
 <style lang="less">
 @import '../../styles/hyper.less';
 @import '../../styles/material.less';
-.app-page { font-family: "HarmonyOS Sans"; background-color: #000000; }
-.dynamic-body { padding: 8px 14px; min-height: 0; }
-.dynamic-scroll { width: 100%; height: 100%; }
+.app-page { width: 100%; height: 100%; min-height: 0; flex-direction: column; font-family: "HarmonyOS Sans"; background-color: #000000; }
+.dynamic-body { flex: 1; width: 100%; padding: 8px 14px; min-height: 0; flex-direction: column; }
+.dynamic-scroll { width: 100%; flex: 1; min-height: 0; }
 .dynamic-list { width: 100%; flex-direction: column; }
 .dynamic-card { width: 100%; margin-bottom: 9px; padding: 12px; border-radius: 20px; background-color: #171717; flex-direction: column; }
 .author-row { width: 100%; flex-direction: row; align-items: center; }

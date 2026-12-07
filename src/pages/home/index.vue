@@ -47,7 +47,6 @@
           </div>
           <scroller class="file-detail-scroll" scroll-y="true" show-scrollbar="false">
             <div v-if="activeActionTab === 'video'" class="file-open-list">
-              <image v-if="videoDetail" class="detail-video-cover" :src="VideoCover(videoDetail)" />
               <text class="file-property-label" v-if="videoDetail">{{ VideoOwner(videoDetail) }} · {{ VideoDuration(videoDetail) }}</text>
               <text class="file-property-label" v-if="videoActionLoading">正在读取操作状态…</text>
               <div v-else-if="videoActionLoaded">
@@ -396,11 +395,11 @@ export default {
 <style lang="less">
 @import '../../styles/hyper.less';
 @import '../../styles/material.less';
-.app-page { font-family: "HarmonyOS Sans"; background-color: #000000; }
-.video-page { padding: 8px 12px 10px; min-height: 0; }
-.video-layout { width: 100%; height: 100%; flex-direction: row; min-height: 0; }
-.video-content { flex: 1; width: 0; min-width: 0; min-height: 0; }
-.video-scroll { width: 100%; height: 100%; }
+.app-page { width: 100%; height: 100%; min-height: 0; flex-direction: column; font-family: "HarmonyOS Sans"; background-color: #000000; }
+.video-page { flex: 1; width: 100%; min-height: 0; padding: 8px 12px 10px; }
+.video-layout { width: 100%; height: 0; flex: 1; flex-direction: row; min-height: 0; }
+.video-content { flex: 1; width: 0; height: 100%; min-width: 0; min-height: 0; }
+.video-scroll { width: 100%; flex: 1; min-height: 0; }
 .feed-toolbar { width: 100%; height: 36px; flex-direction: row; align-items: center; justify-content: space-between; padding: 0 4px; }
 .feed-refresh { height: 32px; padding: 0 14px; border-radius: 16px; align-items: center; justify-content: center; background-color: #29202a; }
 .feed-refresh-text { color: #ff7da8; font-size: 13px; font-weight: bold; }
@@ -419,7 +418,6 @@ export default {
 .video-detail-panel { width: 246px; margin-left: 10px; }
 .video-panel-close { width: 30px; height: 30px; flex-shrink: 0; border-radius: 15px; align-items: center; justify-content: center; background-color: #353535; }
 .video-panel-close-label { color: #ffffff; font-size: 20px; }
-.detail-video-cover { width: 100%; height: 96px; border-radius: 12px; object-fit: cover; margin-bottom: 6px; }
 .detail-uploader-avatar { width: 58px; height: 58px; border-radius: 29px; margin: 8px 0; }
 .detail-uploader-name { color: #ffffff; font-size: 16px; font-weight: bold; margin-bottom: 6px; }
 .file-open-row-disabled { opacity: 0.55; }

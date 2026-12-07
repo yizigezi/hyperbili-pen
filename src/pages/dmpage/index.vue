@@ -10,11 +10,12 @@
       </div>
     </div>
 
+    <div class="chat-layout">
     <div class="loading" v-if="loading">
       <text class="loading-text">正在加载...</text>
     </div>
 
-    <scroll class="scroll" scroll-y="true" v-else>
+    <scroller class="scroll" scroll-y="true" show-scrollbar="false" v-else>
       <div v-for="item in messages" :key="item.msg_seqno">
         <!-- 对方的消息 -->
         <div class="targetmsg-container" v-if="item.receiver_id == myId">
@@ -46,7 +47,7 @@
         </div>
       </div>
       <div class="bottom-space"></div>
-    </scroll>
+    </scroller>
 
     <div class="sendbox">
       <div class="sendinput" @click="OpenSystemInput">
@@ -57,6 +58,8 @@
       <div class="sendbtn" @click="SendMsg">
         <text class="sendbtn-text">发送</text>
       </div>
+    </div>
+
     </div>
 
     <div class="toast" v-if="toast">
@@ -252,9 +255,12 @@ export default {
 @import '../../styles/hyper.less';
 @import '../../styles/material.less';
 
+.chat-layout { width: 100%; flex: 1; min-height: 0; flex-direction: row; }
+
 .topbar {
   width: 100%;
-  height: 60px;
+  height: 52px;
+  flex-shrink: 0;
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
@@ -277,8 +283,10 @@ export default {
 }
 
 .loading {
-  margin-top: 60px;
+  flex: 1;
+  min-height: 0;
   align-items: center;
+  justify-content: center;
 }
 
 .loading-text {
@@ -287,7 +295,9 @@ export default {
 }
 
 .scroll {
-  width: 100%;
+  width: 0;
+  flex: 1;
+  min-height: 0;
   flex-direction: column;
 }
 
@@ -359,15 +369,21 @@ export default {
 }
 
 .sendbox {
-  width: 100%;
-  flex-direction: row;
-  align-items: center;
-  padding: 10px 15px;
-  background-color: #000000;
+  width: 252px;
+  height: 100%;
+  flex-shrink: 0;
+  flex-direction: column;
+  justify-content: center;
+  align-items: stretch;
+  padding: 12px;
+  margin-left: 8px;
+  border-radius: 18px;
+  background-color: #171717;
 }
 
 .sendinput {
-  flex: 1;
+  width: 100%;
+  flex-shrink: 0;
   height: 46px;
   border-radius: 23px;
   background-color: #242424;
@@ -387,7 +403,8 @@ export default {
 }
 
 .sendbtn {
-  margin-left: 12px;
+  align-self: flex-end;
+  margin-top: 10px;
   padding: 12px 22px;
   border-radius: 20px;
   background-color: #ff7da8;
@@ -401,5 +418,6 @@ export default {
 
 .bottom-space {
   height: 30px;
+  flex-shrink: 0;
 }
 </style>

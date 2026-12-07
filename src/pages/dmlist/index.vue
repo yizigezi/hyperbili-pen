@@ -94,9 +94,9 @@ export default {
 <style lang="less">
 @import '../../styles/hyper.less';
 @import '../../styles/material.less';
-.app-page { font-family: "HarmonyOS Sans"; background-color: #000000; }
-.dm-list-body { padding: 8px 16px; min-height: 0; }
-.dm-list-scroll { width: 100%; height: 100%; }
+.app-page { width: 100%; height: 100%; min-height: 0; flex-direction: column; font-family: "HarmonyOS Sans"; background-color: #000000; }
+.dm-list-body { flex: 1; width: 100%; padding: 8px 16px; min-height: 0; flex-direction: column; }
+.dm-list-scroll { width: 100%; flex: 1; min-height: 0; }
 .dm-card { width: 100%; height: 68px; flex-shrink: 0; margin-bottom: 8px; padding: 8px 14px; border-radius: 20px; background-color: #171717; flex-direction: row; align-items: center; }
 .dm-avatar { width: 48px; height: 48px; border-radius: 24px; }
 .dm-name { flex: 1; margin-left: 14px; color: #f5f5f5; font-size: 16px; font-weight: bold; }
