@@ -1,116 +1,75 @@
 <template>
-  <div class="page">
-    <div class="main-content">
-      <scroll class="home-scroll" scroll-y="true">
-        <div class="welcome">
-          <image class="avatar" :src="accountInfo && accountInfo.face ? accountInfo.face + '@96w_96h' : '/assets/fullgray.png'" />
-          <div class="welcome-copy">
-            <text class="title">{{ accountInfo ? accountInfo.uname : '澎湃哔哩' }}</text>
-            <text class="description">{{ accountInfo ? '账号已验证' : '本地凭证已解锁' }}</text>
-          </div>
-          <div class="message-shortcut" @click="OpenMessages">
-            <text class="feature-title">私信</text>
-          </div>
-        </div>
-
-        <div class="feed-heading">
-          <text class="feed-title">推荐视频</text>
-          <div class="feed-refresh" @click="LoadRecommendations">
-            <text class="feed-refresh-text">{{ recommendationsLoading ? '加载中…' : '刷新' }}</text>
-          </div>
-        </div>
-        <div class="feed-state" v-if="recommendationsLoading && videos.length === 0">
-          <text class="feed-state-text">正在加载推荐视频…</text>
-        </div>
-        <div class="feed-state" v-else-if="recommendationsError && videos.length === 0">
-          <text class="feed-state-text">{{ recommendationsError }}</text>
-        </div>
-        <div class="feed-state" v-else-if="recommendationsLoaded && videos.length === 0">
-          <text class="feed-state-text">暂时没有推荐视频</text>
-        </div>
-        <div class="video-grid" v-else>
-          <div class="video-row" v-for="(row, rowIndex) in videoRows" :key="rowIndex">
-            <div class="video-card" v-for="video in row" :key="video.bvid">
-              <div class="video-card-content" @click="OpenVideoActions(video)">
-                <image class="video-cover" :src="VideoCover(video)" />
-                <div class="video-copy">
-                  <text class="video-title">{{ video.title || '标题暂缺' }}</text>
-                  <text class="video-owner" v-if="VideoOwner(video)">{{ VideoOwner(video) }}</text>
-                  <text class="video-views" v-if="VideoViews(video)">播放 {{ VideoViews(video) }}</text>
+  <div class="app-page">
+    <TopNav active="home" />
+    <div class="page-body video-page">
+      <div class="video-layout">
+        <div class="video-content">
+          <scroller class="video-scroll" scroll-y="true" show-scrollbar="false">
+            <div class="feed-toolbar">
+              <text class="section-heading">推荐视频</text>
+              <div class="feed-refresh" @click="LoadRecommendations">
+                <text class="feed-refresh-text">{{ recommendationsLoading ? '加载中…' : '刷新' }}</text>
+              </div>
+            </div>
+            <div class="local-status" v-if="recommendationsLoading && videos.length === 0"><text class="empty-text">正在加载推荐视频…</text></div>
+            <div class="local-status" v-else-if="recommendationsError && videos.length === 0"><text class="error-text">{{ recommendationsError }}</text></div>
+            <div class="local-status" v-else-if="recommendationsLoaded && videos.length === 0"><text class="empty-text">暂时没有推荐视频</text></div>
+            <div class="video-grid" v-else>
+              <div class="video-row" v-for="(row, rowIndex) in videoRows" :key="rowIndex">
+                <div class="video-card" v-for="video in row" :key="video.bvid" @click="OpenVideoActions(video)">
+                  <div class="video-cover-wrap">
+                    <image class="video-cover" :src="VideoCover(video)" />
+                    <div class="video-duration"><text class="video-duration-text">{{ VideoDuration(video) }}</text></div>
+                  </div>
+                  <div class="video-copy">
+                    <text class="video-title">{{ video.title || '标题暂缺' }}</text>
+                    <text class="video-owner" v-if="VideoOwner(video)">{{ VideoOwner(video) }}</text>
+                    <text class="video-meta">{{ VideoDate(video) }}<text v-if="VideoViews(video)"> · {{ VideoViews(video) }} 播放</text></text>
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
+            <text class="offline-status" v-if="status">{{ status }}</text>
+          </scroller>
         </div>
-        <text class="offline-status" v-if="status">{{ status }}</text>
-      </scroll>
-    </div>
-    <BottomNav active="home" />
-    <div class="action-overlay" v-if="actionPanelVisible">
-      <div class="action-panel">
-        <div class="action-header">
-          <text class="action-header-title">视频与UP主</text>
-          <text class="action-close" @click="CloseActionPanel">关闭</text>
-        </div>
-        <div class="action-tabs">
-          <div
-            class="action-tab"
-            :class="activeActionTab === 'video' ? 'action-tab-active' : ''"
-            @click="SetActionTab('video')"
-          >
-            <text class="action-tab-text">视频</text>
+        <div v-if="actionPanelVisible" class="file-detail-panel video-detail-panel">
+          <div class="file-detail-heading">
+            <text class="file-detail-name">{{ videoDetail ? videoDetail.title : '视频' }}</text>
+            <div class="video-panel-close" @click="CloseActionPanel"><text class="video-panel-close-label">×</text></div>
           </div>
-          <div
-            class="action-tab"
-            :class="activeActionTab === 'uploader' ? 'action-tab-active' : ''"
-            @click="SetActionTab('uploader')"
-          >
-            <text class="action-tab-text">UP主</text>
-          </div>
-        </div>
-        <scroll class="action-scroll" scroll-y="true">
-          <div v-if="activeActionTab === 'video'">
-            <text class="action-video-title">{{ videoDetail ? videoDetail.title : '正在读取视频…' }}</text>
-            <text class="action-state" v-if="videoActionLoading">正在读取操作状态…</text>
-            <div v-else-if="videoActionLoaded">
-              <div class="action-row" @click="RunVideoAction('like')">
-                <text class="action-label">{{ videoActionState.liked ? '取消点赞' : '点赞' }}</text>
-                <text class="action-value">{{ FormatCount(videoDetail.stat && videoDetail.stat.like) }}</text>
-              </div>
-              <div
-                class="action-row"
-                :class="videoActionState.coined ? 'action-row-disabled' : ''"
-                @click="RunVideoAction('coin')"
-              >
-                <text class="action-label">{{ videoActionState.coined ? '已投币' : '投币' }}</text>
-                <text class="action-value">{{ FormatCount(videoDetail.stat && videoDetail.stat.coin) }}</text>
-              </div>
-              <div class="action-row" @click="RunVideoAction('favorite')">
-                <text class="action-label">{{ videoActionState.favoriteFolderIds.length ? '取消收藏' : '收藏到默认收藏夹' }}</text>
-                <text class="action-value">{{ FormatCount(videoDetail.stat && videoDetail.stat.favorite) }}</text>
-              </div>
+          <div class="file-detail-tabs">
+            <div :class="activeActionTab === 'video' ? 'file-detail-tab file-detail-tab-active' : 'file-detail-tab'" @click="SetActionTab('video')">
+              <text :class="activeActionTab === 'video' ? 'file-detail-tab-active-label' : 'file-detail-tab-label'">视频</text>
             </div>
-            <text class="action-state" v-else-if="videoDetail">操作状态不可用，暂不能安全操作</text>
-          </div>
-          <div v-else>
-            <text class="action-state" v-if="uploaderLoading">正在读取UP主资料…</text>
-            <div v-else-if="uploaderInfo" class="uploader-info">
-              <image class="uploader-avatar" :src="UploaderFace(uploaderInfo.face)" />
-              <text class="uploader-name">{{ uploaderInfo.name || uploaderInfo.uname || 'UP主' }}</text>
-              <text class="uploader-sign">{{ uploaderInfo.sign || '暂无个人简介' }}</text>
-              <text class="uploader-stat">
-                粉丝 {{ FormatCount(uploaderStats && uploaderStats.follower) }}
-                · 关注 {{ FormatCount(uploaderStats && uploaderStats.following) }}
-              </text>
-              <div class="uploader-message" @click="OpenUploaderMessages">
-                <text class="uploader-message-text">给UP主发私信</text>
-              </div>
+            <div :class="activeActionTab === 'uploader' ? 'file-detail-tab file-detail-tab-active' : 'file-detail-tab'" @click="SetActionTab('uploader')">
+              <text :class="activeActionTab === 'uploader' ? 'file-detail-tab-active-label' : 'file-detail-tab-label'">UP主</text>
             </div>
           </div>
-          <text class="action-error" v-if="actionError">{{ actionError }}</text>
-          <text class="action-message" v-if="actionMessage">{{ actionMessage }}</text>
-          <text class="action-busy" v-if="actionBusy">正在提交操作…</text>
-        </scroll>
+          <scroller class="file-detail-scroll" scroll-y="true" show-scrollbar="false">
+            <div v-if="activeActionTab === 'video'" class="file-open-list">
+              <image v-if="videoDetail" class="detail-video-cover" :src="VideoCover(videoDetail)" />
+              <text class="file-property-label" v-if="videoDetail">{{ VideoOwner(videoDetail) }} · {{ VideoDuration(videoDetail) }}</text>
+              <text class="file-property-label" v-if="videoActionLoading">正在读取操作状态…</text>
+              <div v-else-if="videoActionLoaded">
+                <div class="file-open-row" @click="RunVideoAction('like')"><text class="file-open-label">{{ videoActionState.liked ? '取消点赞' : '点赞' }} · {{ FormatCount(videoDetail.stat && videoDetail.stat.like) }}</text></div>
+                <div class="file-open-row" :class="videoActionState.coined ? 'file-open-row-disabled' : ''" @click="RunVideoAction('coin')"><text class="file-open-label">{{ videoActionState.coined ? '已投币' : '投币' }} · {{ FormatCount(videoDetail.stat && videoDetail.stat.coin) }}</text></div>
+                <div class="file-open-row" @click="RunVideoAction('favorite')"><text class="file-open-label">{{ videoActionState.favoriteFolderIds.length ? '取消收藏' : '收藏到默认收藏夹' }} · {{ FormatCount(videoDetail.stat && videoDetail.stat.favorite) }}</text></div>
+              </div>
+              <text class="file-property-value" v-else-if="videoDetail">操作状态不可用，暂不能安全操作</text>
+            </div>
+            <div v-else class="file-properties">
+              <text class="file-property-label" v-if="uploaderLoading">正在读取UP主资料…</text>
+              <image v-if="uploaderInfo" class="detail-uploader-avatar" :src="UploaderFace(uploaderInfo.face)" />
+              <text class="detail-uploader-name" v-if="uploaderInfo">{{ uploaderInfo.name || uploaderInfo.uname || 'UP主' }}</text>
+              <text class="file-property-value" v-if="uploaderInfo">{{ uploaderInfo.sign || '' }}</text>
+              <text class="file-property-label" v-if="uploaderInfo">粉丝 {{ FormatCount(uploaderStats && uploaderStats.follower) }} · 关注 {{ FormatCount(uploaderStats && uploaderStats.following) }}</text>
+              <div class="file-open-row" v-if="uploaderInfo" @click="OpenUploaderMessages"><text class="file-open-label">发私信</text></div>
+            </div>
+            <text class="error-text" v-if="actionError">{{ actionError }}</text>
+            <text class="file-property-value" v-if="actionMessage">{{ actionMessage }}</text>
+            <text class="file-property-label" v-if="actionBusy">正在提交操作…</text>
+          </scroller>
+        </div>
       </div>
     </div>
   </div>
@@ -118,11 +77,9 @@
 
 <script>
 import biliclient from '../../bilibiliclient/index.js'
-import BottomNav from '../../components/BottomNav.vue'
 
 export default {
   name: 'home',
-  components: { BottomNav },
   data() {
     return {
       accountInfo: null,
@@ -221,6 +178,23 @@ export default {
     },
     VideoOwner(video) {
       return video && video.owner && video.owner.name ? video.owner.name : ''
+    },
+    VideoDuration(video) {
+      const value = video && video.duration;
+      if (typeof value === 'string' && value) return value;
+      const seconds = Math.max(0, parseInt(value, 10) || 0);
+      const minutes = Math.floor(seconds / 60);
+      const remainder = seconds % 60;
+      return minutes + ':' + (remainder < 10 ? '0' : '') + remainder;
+    },
+    VideoDate(video) {
+      const value = video && (video.pubdate || video.ctime);
+      if (!value) return '';
+      const date = new Date(Number(value) * 1000);
+      if (isNaN(date.getTime())) return '';
+      return date.getFullYear() + '-' +
+        ('0' + (date.getMonth() + 1)).slice(-2) + '-' +
+        ('0' + date.getDate()).slice(-2);
     },
     VideoViews(video) {
       const count = video && video.stat ? parseInt(video.stat.view, 10) : 0
@@ -419,326 +393,32 @@ export default {
 
 <style lang="less">
 @import '../../styles/hyper.less';
-
-.welcome {
-  width: 100%;
-  min-height: 76px;
-  flex-direction: row;
-  align-items: center;
-  padding: 12px;
-}
-
-.main-content {
-  width: 100%;
-  flex: 1;
-}
-
-.home-scroll {
-  width: 100%;
-  height: 100%;
-}
-
-.welcome-copy {
-  flex: 1;
-  margin-left: 10px;
-}
-
-.avatar {
-  width: 72px;
-  height: 72px;
-  border-radius: 36px;
-}
-
-.message-shortcut {
-  padding: 8px 12px;
-  border-radius: 7px;
-  background-color: #26171d;
-}
-
-.feature-title {
-  font-size: 20px;
-  font-weight: 600;
-  color: #ff7da8;
-}
-
-.feed-heading {
-  width: 100%;
-  height: 42px;
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 12px;
-}
-
-.feed-title {
-  font-size: 17px;
-  font-weight: 600;
-  color: #ffffff;
-}
-
-.feed-refresh {
-  padding: 6px 10px;
-}
-
-.feed-refresh-text {
-  font-size: 13px;
-  color: #ff7da8;
-}
-
-.feed-state {
-  width: 100%;
-  min-height: 70px;
-  align-items: center;
-  justify-content: center;
-  padding: 10px;
-}
-
-.feed-state-text {
-  font-size: 13px;
-  color: #aaaaaa;
-}
-
-.video-grid {
-  width: 100%;
-  padding: 0 8px;
-}
-
-.video-row {
-  width: 100%;
-  flex-direction: row;
-  justify-content: space-between;
-}
-
-.video-card {
-  width: 47%;
-  min-height: 76px;
-  margin-top: 7px;
-  padding: 6px;
-  flex-direction: row;
-  align-items: center;
-  border-radius: 8px;
-  background-color: #191919;
-}
-
-.video-card-content {
-  width: 100%;
-  min-height: 64px;
-  flex-direction: row;
-  align-items: center;
-}
-
-.video-cover {
-  width: 72px;
-  height: 52px;
-  border-radius: 5px;
-  object-fit: scale-down;
-}
-
-.video-copy {
-  flex: 1;
-  margin-left: 6px;
-}
-
-.video-title {
-  max-height: 32px;
-  font-size: 12px;
-  font-weight: 600;
-  color: #eeeeee;
-  text-overflow: ellipsis;
-}
-
-.video-owner {
-  margin-top: 4px;
-  font-size: 10px;
-  color: #ff9fbd;
-  text-overflow: ellipsis;
-}
-
-.video-views {
-  margin-top: 2px;
-  font-size: 10px;
-  color: #999999;
-}
-
-.offline-status {
-  margin: 14px 18px;
-  font-size: 13px;
-  color: #ffb4ce;
-}
-
-.action-overlay {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  bottom: 0;
-  background-color: #080808;
-}
-
-.action-panel {
-  position: absolute;
-  top: 0;
-  right: 0;
-  width: 76%;
-  height: 100%;
-  flex-direction: column;
-  background-color: #111111;
-}
-
-.action-header {
-  width: 100%;
-  height: 46px;
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 12px;
-  border-bottom-width: 1px;
-  border-bottom-color: #2a2a2a;
-}
-
-.action-header-title {
-  font-size: 16px;
-  font-weight: 600;
-  color: #ffffff;
-}
-
-.action-close {
-  padding: 8px;
-  font-size: 13px;
-  color: #ff7da8;
-}
-
-.action-tabs {
-  width: 100%;
-  height: 42px;
-  flex-direction: row;
-  border-bottom-width: 1px;
-  border-bottom-color: #292929;
-}
-
-.action-tab {
-  flex: 1;
-  align-items: center;
-  justify-content: center;
-  border-bottom-width: 2px;
-  border-bottom-color: #292929;
-}
-
-.action-tab-active {
-  border-bottom-color: #ff7da8;
-}
-
-.action-tab-text {
-  font-size: 14px;
-  color: #dddddd;
-}
-
-.action-scroll {
-  width: 100%;
-  flex: 1;
-  padding: 12px;
-}
-
-.action-video-title {
-  margin-bottom: 10px;
-  font-size: 14px;
-  font-weight: 600;
-  color: #ffffff;
-}
-
-.action-state {
-  margin-top: 16px;
-  font-size: 13px;
-  color: #aaaaaa;
-}
-
-.action-row {
-  width: 100%;
-  min-height: 42px;
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 10px;
-  margin-top: 8px;
-  border-radius: 6px;
-  background-color: #202020;
-}
-
-.action-row-disabled {
-  background-color: #181818;
-}
-
-.action-label {
-  font-size: 13px;
-  color: #ff9fbd;
-}
-
-.action-value {
-  font-size: 12px;
-  color: #aaaaaa;
-}
-
-.uploader-info {
-  width: 100%;
-  align-items: center;
-  padding: 10px 0;
-}
-
-.uploader-avatar {
-  width: 68px;
-  height: 68px;
-  border-radius: 34px;
-}
-
-.uploader-name {
-  margin-top: 10px;
-  font-size: 16px;
-  font-weight: 600;
-  color: #ffffff;
-}
-
-.uploader-sign {
-  margin-top: 8px;
-  font-size: 12px;
-  color: #bbbbbb;
-}
-
-.uploader-stat {
-  margin-top: 10px;
-  font-size: 12px;
-  color: #999999;
-}
-
-.uploader-message {
-  width: 100%;
-  min-height: 40px;
-  align-items: center;
-  justify-content: center;
-  margin-top: 16px;
-  border-radius: 6px;
-  background-color: #301d26;
-}
-
-.uploader-message-text {
-  font-size: 13px;
-  color: #ff7da8;
-}
-
-.action-error {
-  margin-top: 14px;
-  font-size: 12px;
-  color: #ff8a8a;
-}
-
-.action-message {
-  margin-top: 12px;
-  font-size: 12px;
-  color: #a4d6a4;
-}
-
-.action-busy {
-  margin-top: 12px;
-  font-size: 12px;
-  color: #aaaaaa;
-}
+@import '../../styles/material.less';
+.app-page { font-family: "HarmonyOS Sans"; background-color: #000000; }
+.video-page { padding: 8px 12px 10px; min-height: 0; }
+.video-layout { width: 100%; height: 100%; flex-direction: row; min-height: 0; }
+.video-content { flex: 1; width: 0; min-width: 0; min-height: 0; }
+.video-scroll { width: 100%; height: 100%; }
+.feed-toolbar { width: 100%; height: 36px; flex-direction: row; align-items: center; justify-content: space-between; padding: 0 4px; }
+.feed-refresh { height: 32px; padding: 0 14px; border-radius: 16px; align-items: center; justify-content: center; background-color: #29202a; }
+.feed-refresh-text { color: #ff7da8; font-size: 13px; font-weight: bold; }
+.video-grid { width: 100%; flex-direction: column; }
+.video-row { width: 100%; flex-direction: row; justify-content: space-between; margin-bottom: 8px; }
+.video-card { width: 49%; height: 88px; flex-shrink: 0; padding: 8px; border-radius: 18px; background-color: #171717; flex-direction: row; align-items: center; }
+.video-cover-wrap { width: 124px; height: 70px; flex-shrink: 0; position: relative; border-radius: 12px; overflow: hidden; background-color: #242424; }
+.video-cover { width: 124px; height: 70px; object-fit: cover; }
+.video-duration { position: absolute; right: 4px; bottom: 4px; padding: 2px 5px; border-radius: 6px; background-color: rgba(0,0,0,0.78); }
+.video-duration-text { color: #ffffff; font-size: 10px; }
+.video-copy { flex: 1; min-width: 0; height: 70px; margin-left: 9px; justify-content: space-between; }
+.video-title { color: #f5f5f5; font-size: 13px; font-weight: bold; max-height: 34px; text-overflow: ellipsis; }
+.video-owner { color: #ff9fbd; font-size: 11px; max-height: 16px; text-overflow: ellipsis; }
+.video-meta { color: #999999; font-size: 10px; max-height: 14px; text-overflow: ellipsis; }
+.offline-status { color: #ffb4ce; font-size: 12px; margin: 8px 4px; }
+.video-detail-panel { width: 246px; margin-left: 10px; }
+.video-panel-close { width: 30px; height: 30px; flex-shrink: 0; border-radius: 15px; align-items: center; justify-content: center; background-color: #353535; }
+.video-panel-close-label { color: #ffffff; font-size: 20px; }
+.detail-video-cover { width: 100%; height: 96px; border-radius: 12px; object-fit: cover; margin-bottom: 6px; }
+.detail-uploader-avatar { width: 58px; height: 58px; border-radius: 29px; margin: 8px 0; }
+.detail-uploader-name { color: #ffffff; font-size: 16px; font-weight: bold; margin-bottom: 6px; }
+.file-open-row-disabled { opacity: 0.55; }
 </style>
