@@ -250,6 +250,7 @@ export default {
 
 <style lang="less">
 @import '../../styles/hyper.less';
+@import '../../styles/material.less';
 
 .topbar {
   width: 100%;
@@ -322,7 +323,7 @@ export default {
   max-width: 240px;
   border-radius: 16px;
   padding: 12px;
-  background-color: #242424;
+  background-color: #171717;
   justify-content: center;
 }
 
@@ -362,7 +363,7 @@ export default {
   flex-direction: row;
   align-items: center;
   padding: 10px 15px;
-  background-color: #1c1c1c;
+  background-color: #000000;
 }
 
 .sendinput {
