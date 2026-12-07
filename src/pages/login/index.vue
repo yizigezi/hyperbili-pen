@@ -1,7 +1,12 @@
 <template>
   <div class="page">
+    <div class="login-progress" v-if="loginInProgress">
+      <text class="progress-title">正在登录</text>
+      <text class="progress-description">{{ loginProgressText }}</text>
+    </div>
+
     <!-- 第 1 页：凭证密钥 -->
-    <div class="screen" v-if="currentStep !== 'qr'">
+    <div class="screen" v-if="!loginInProgress && currentStep !== 'qr'">
       <div class="key-info">
         <text class="title">{{ currentStep === 'confirm' ? '确认凭证密钥' : '凭证密钥' }}</text>
         <text class="description">{{ currentStep === 'confirm' ? '请再次输入刚才设置的数字密钥。' : '首次使用需要设置密钥；已有凭证库请输入原密钥。' }}</text>
@@ -46,7 +51,7 @@
     </div>
 
     <!-- 第 2 页：二维码登录 -->
-    <div class="screen qr-screen" v-else>
+    <div class="screen qr-screen" v-else-if="!loginInProgress">
       <div class="qr-card">
         <FlQrcode v-if="show_qr" :text="qr_value" :size="184" />
         <text v-else class="qr-placeholder">{{ qrLoading ? '二维码加载中…' : (qrError || '二维码暂不可用') }}</text>
@@ -99,7 +104,12 @@ export default {
       toast: '',
       pollToken: null,
       polling: false,
-      qrResponse: ''
+      qrResponse: '',
+      loginInProgress: false,
+      loginProgressText: '正在验证账号状态…',
+      unlockInFlight: false,
+      pollRequestInFlight: false,
+      pollGeneration: 0
     }
   },
   methods: {
@@ -108,6 +118,10 @@ export default {
       this.$page.setTimeout(() => { this.toast = '' }, 3000)
     },
     onShow() {
+      if (this.loginInProgress && biliclient.accountInfo) {
+        this.loginInProgress = false
+        return
+      }
       this.status = '请输入凭证库密钥。'
     },
     onDestroy() {
@@ -127,6 +141,8 @@ export default {
       this.vaultPassword = ''
     },
     StopPolling() {
+      this.pollGeneration += 1
+      this.qrLoading = false
       if (this.pollToken !== null) {
         this.$page.clearTimer(this.pollToken)
         this.pollToken = null
@@ -144,6 +160,15 @@ export default {
       this.hint = '请使用手机哔哩哔哩扫描二维码'
     },
     async UnlockVault() {
+      if (this.unlockInFlight) return
+      this.unlockInFlight = true
+      try {
+        await this.UnlockVaultOnce()
+      } finally {
+        this.unlockInFlight = false
+      }
+    },
+    async UnlockVaultOnce() {
       if (this.vaultPassword.length < 8) {
         this.showToast('数字密钥至少需要 8 位')
         return
@@ -173,29 +198,37 @@ export default {
         }
 
         this.status = '正在解锁凭证库…'
+        this.loginInProgress = true
+        this.loginProgressText = '正在解锁加密凭证并验证账号…'
         const result = await biliclient.login(false, this.vaultPassword)
         if (result && result.success) {
           this.vaultPassword = ''
-          $falcon.navTo('dmlist')
+          $falcon.navTo('home')
           return
         }
+        this.loginInProgress = false
         this.status = '凭证库中没有可用账号，请重新登录。'
         await this.GetQR()
       } catch (error) {
+        this.loginInProgress = false
         this.status = '解锁失败，请检查密钥是否正确。'
         this.showToast(error && error.message ? error.message : String(error))
       }
     },
     async GetQR() {
+      if (this.qrLoading) return
       this.StopPolling()
+      const generation = this.pollGeneration
       this.currentStep = 'qr'
       this.show_retry = false
       this.show_qr = false
+      this.qrResponse = ''
       this.qrLoading = true
       this.qrError = ''
       this.status = '正在获取登录二维码…'
       try {
         const result = await biliclient.loginQR()
+        if (generation !== this.pollGeneration) return
         this.qr_value = result.url
         this.show_qr = true
         this.qrLoading = false
@@ -204,6 +237,7 @@ export default {
         this.pollToken = this.$page.setInterval(() => this.PollQR(), POLL_MS)
         this.status = '等待扫码…'
       } catch (error) {
+        if (generation !== this.pollGeneration) return
         this.qrLoading = false
         const message = error && error.message ? error.message : String(error)
         this.qrError = message
@@ -213,21 +247,28 @@ export default {
       }
     },
     async PollQR() {
-      if (!this.polling) return
+      if (!this.polling || this.pollRequestInFlight) return
+      this.pollRequestInFlight = true
+      const generation = this.pollGeneration
       try {
         const result = await biliclient.login(true, this.vaultPassword)
+        if (generation !== this.pollGeneration || !this.polling) return
         if (result.responsePreview) {
           this.qrResponse = result.responsePreview
-          this.StopPolling()
         }
         if (result.success) {
           this.StopPolling()
           this.vaultPassword = ''
-          this.status = '扫码登录成功，响应内容已显示。'
+          this.loginInProgress = true
+          this.loginProgressText = '扫码已确认，正在进入主页…'
+          this.status = '扫码登录成功。'
+          $falcon.navTo('home')
         } else {
           this.hint = result.message || '等待扫码…'
           if (result.responsePreview) {
+            this.StopPolling()
             this.status = result.message || '扫码已确认，接口响应内容已显示。'
+            this.show_retry = true
           }
           if (result.code === 86038) {
             this.StopPolling()
@@ -236,10 +277,14 @@ export default {
           }
         }
       } catch (error) {
-        this.StopPolling()
-        this.status = '登录或加密保存失败，请检查后重试。'
-        this.show_retry = true
-        this.showToast(error && error.message ? error.message : String(error))
+        if (generation === this.pollGeneration) {
+          this.StopPolling()
+          this.status = '登录或加密保存失败，请检查后重试。'
+          this.show_retry = true
+          this.showToast(error && error.message ? error.message : String(error))
+        }
+      } finally {
+        this.pollRequestInFlight = false
       }
     }
   }
@@ -254,6 +299,28 @@ export default {
   height: 100%;
   padding: 0;
   justify-content: center;
+}
+
+.login-progress {
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.progress-title {
+  font-size: 22px;
+  font-weight: bold;
+  color: #ffffff;
+  text-align: center;
+}
+
+.progress-description {
+  margin-top: 12px;
+  font-size: 14px;
+  color: #dddddd;
+  text-align: center;
 }
 
 .screen {
