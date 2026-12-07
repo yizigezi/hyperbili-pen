@@ -28,24 +28,24 @@
 
       <div class="keypad">
         <div class="key-row">
-          <div class="number-key" @click="AppendDigit('1')"><text class="number-key-text">1</text></div>
-          <div class="number-key" @click="AppendDigit('2')"><text class="number-key-text">2</text></div>
-          <div class="number-key" @click="AppendDigit('3')"><text class="number-key-text">3</text></div>
+          <div class="number-key" :class="pressedKey === '1' ? 'number-key-pressed' : ''" @click="AppendDigit('1')"><text class="number-key-text">1</text></div>
+          <div class="number-key" :class="pressedKey === '2' ? 'number-key-pressed' : ''" @click="AppendDigit('2')"><text class="number-key-text">2</text></div>
+          <div class="number-key" :class="pressedKey === '3' ? 'number-key-pressed' : ''" @click="AppendDigit('3')"><text class="number-key-text">3</text></div>
         </div>
         <div class="key-row">
-          <div class="number-key" @click="AppendDigit('4')"><text class="number-key-text">4</text></div>
-          <div class="number-key" @click="AppendDigit('5')"><text class="number-key-text">5</text></div>
-          <div class="number-key" @click="AppendDigit('6')"><text class="number-key-text">6</text></div>
+          <div class="number-key" :class="pressedKey === '4' ? 'number-key-pressed' : ''" @click="AppendDigit('4')"><text class="number-key-text">4</text></div>
+          <div class="number-key" :class="pressedKey === '5' ? 'number-key-pressed' : ''" @click="AppendDigit('5')"><text class="number-key-text">5</text></div>
+          <div class="number-key" :class="pressedKey === '6' ? 'number-key-pressed' : ''" @click="AppendDigit('6')"><text class="number-key-text">6</text></div>
         </div>
         <div class="key-row">
-          <div class="number-key" @click="AppendDigit('7')"><text class="number-key-text">7</text></div>
-          <div class="number-key" @click="AppendDigit('8')"><text class="number-key-text">8</text></div>
-          <div class="number-key" @click="AppendDigit('9')"><text class="number-key-text">9</text></div>
+          <div class="number-key" :class="pressedKey === '7' ? 'number-key-pressed' : ''" @click="AppendDigit('7')"><text class="number-key-text">7</text></div>
+          <div class="number-key" :class="pressedKey === '8' ? 'number-key-pressed' : ''" @click="AppendDigit('8')"><text class="number-key-text">8</text></div>
+          <div class="number-key" :class="pressedKey === '9' ? 'number-key-pressed' : ''" @click="AppendDigit('9')"><text class="number-key-text">9</text></div>
         </div>
         <div class="key-row">
-          <div class="number-key number-key-action" @click="ClearPassword"><text class="number-key-small">清空</text></div>
-          <div class="number-key" @click="AppendDigit('0')"><text class="number-key-text">0</text></div>
-          <div class="number-key number-key-action" @click="Backspace"><text class="number-key-small">退格</text></div>
+          <div class="number-key number-key-action" :class="pressedKey === 'clear' ? 'number-key-pressed' : ''" @click="ClearPassword"><text class="number-key-small">清空</text></div>
+          <div class="number-key" :class="pressedKey === '0' ? 'number-key-pressed' : ''" @click="AppendDigit('0')"><text class="number-key-text">0</text></div>
+          <div class="number-key number-key-action" :class="pressedKey === 'backspace' ? 'number-key-pressed' : ''" @click="Backspace"><text class="number-key-small">退格</text></div>
         </div>
       </div>
     </div>
@@ -109,7 +109,9 @@ export default {
       loginProgressText: '正在验证账号状态…',
       unlockInFlight: false,
       pollRequestInFlight: false,
-      pollGeneration: 0
+      pollGeneration: 0,
+      pressedKey: '',
+      pressToken: null
     }
   },
   methods: {
@@ -126,19 +128,34 @@ export default {
     },
     onDestroy() {
       this.StopPolling()
+      if (this.pressToken !== null) {
+        this.$page.clearTimer(this.pressToken)
+        this.pressToken = null
+      }
     },
     PreviewDM() {
       $falcon.navTo('dmpage', { preview: true })
     },
     AppendDigit(digit) {
+      this.SetPressedKey(digit)
       if (this.vaultPassword.length >= 32) return
       this.vaultPassword += digit
     },
     Backspace() {
+      this.SetPressedKey('backspace')
       this.vaultPassword = this.vaultPassword.slice(0, -1)
     },
     ClearPassword() {
+      this.SetPressedKey('clear')
       this.vaultPassword = ''
+    },
+    SetPressedKey(key) {
+      if (this.pressToken !== null) this.$page.clearTimer(this.pressToken)
+      this.pressedKey = key
+      this.pressToken = this.$page.setTimeout(() => {
+        this.pressedKey = ''
+        this.pressToken = null
+      }, 120)
     },
     StopPolling() {
       this.pollGeneration += 1
@@ -417,27 +434,27 @@ export default {
 }
 
 .keypad {
-  width: 49%;
+  width: 51%;
   height: 100%;
   flex-direction: column;
   justify-content: center;
-  padding-left: 8px;
+  padding-left: 10px;
 }
 
 .key-row {
   width: 100%;
-  height: 37px;
-  margin-top: 3px;
+  height: 42px;
+  margin-top: 4px;
   flex-direction: row;
   justify-content: space-between;
 }
 
 .number-key {
   width: 32%;
-  height: 34px;
+  height: 38px;
   align-items: center;
   justify-content: center;
-  border-radius: 6px;
+  border-radius: 8px;
   background-color: #34343b;
 }
 
@@ -445,8 +462,12 @@ export default {
   background-color: #50505a;
 }
 
+.number-key-pressed {
+  background-color: #ff7da8;
+}
+
 .number-key-text {
-  font-size: 19px;
+  font-size: 20px;
   color: #ffffff;
 }
 
