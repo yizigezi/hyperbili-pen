@@ -59,7 +59,7 @@ function extractStatus(raw, headers) {
     }
   }
   if (headers && typeof headers[':status'] === 'number') return headers[':status'];
-  return 200; // 拿不到就当成功，靠业务 code 兜底
+  return 0; // 未暴露 HTTP 状态；调用方须结合响应体判断，不能默认为成功
 }
 
 // ---- 三级请求实现 ----

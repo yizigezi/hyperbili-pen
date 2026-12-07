@@ -41,7 +41,9 @@ export default {
         this.status = '账号状态无效，请重新登录'
         $falcon.navTo('index')
       } catch (error) {
-        this.status = '账号信息暂不可用'
+        this.status = error && error.kind === 'transport'
+          ? '网络不可用；本地加密凭证已保留，可联网后继续使用'
+          : '账号信息暂不可用'
       }
     },
     OpenMessages() {
