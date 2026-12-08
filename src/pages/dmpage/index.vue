@@ -406,7 +406,7 @@ export default {
   color: #888888;
 }
 
- .sendbtn {
+.sendbtn {
   flex-shrink: 0;
   align-self: flex-end;
   margin-top: 10px;
