@@ -28,7 +28,7 @@ export default {
   props: { active: { type: String, default: 'home' } },
   methods: {
     Navigate(page) {
-      if (page !== this.active) $falcon.navTo(page)
+      if (page !== this.active) this.$emit('change', page)
     }
   }
 }
