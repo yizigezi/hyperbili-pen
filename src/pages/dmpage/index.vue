@@ -371,9 +371,10 @@ export default {
 .sendbox {
   width: 252px;
   height: 100%;
+  min-height: 0;
   flex-shrink: 0;
   flex-direction: column;
-  justify-content: center;
+  justify-content: flex-start;
   align-items: stretch;
   padding: 12px;
   margin-left: 8px;
@@ -383,26 +384,30 @@ export default {
 
 .sendinput {
   width: 100%;
-  flex-shrink: 0;
-  height: 46px;
-  border-radius: 23px;
+  flex: 1;
+  height: 0;
+  min-height: 0;
+  flex-shrink: 1;
+  border-radius: 16px;
   background-color: #242424;
-  padding: 0 18px;
-  justify-content: center;
+  padding: 14px 16px;
+  justify-content: flex-start;
+  align-items: flex-start;
 }
 
 .sendinput-text {
+  width: 100%;
   font-size: 18px;
   color: #ffffff;
-  max-height: 30px;
-  text-overflow: ellipsis;
+  max-height: none;
 }
 
 .sendinput-placeholder {
   color: #888888;
 }
 
-.sendbtn {
+ .sendbtn {
+  flex-shrink: 0;
   align-self: flex-end;
   margin-top: 10px;
   padding: 12px 22px;

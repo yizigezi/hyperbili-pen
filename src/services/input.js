@@ -146,14 +146,21 @@ export class InputSession {
         if (item.length > result.text.length) result.text = item;
         return;
       }
+      if (typeof item === 'boolean') {
+        if (item) {
+          result.confirmed = true;
+          result.outcome = true;
+        }
+        return;
+      }
       if (typeof item !== 'object') return;
 
       const uuid = item.uuid || item.calledTaskUuid || item.taskUuid;
       if (typeof uuid === 'string' && uuid) result.uuid = uuid;
-      if (item.editConfirmed === true) {
+      if (item.editConfirmed === true || item.confirmed === true) {
         result.confirmed = true;
         result.outcome = true;
-      } else if (item.editConfirmed === false) {
+      } else if (item.editConfirmed === false || item.confirmed === false) {
         result.outcome = true;
       }
       if (item.editCanceled === true || item.canceled === true) {
@@ -165,7 +172,11 @@ export class InputSession {
         ? item.editText
         : item.text !== undefined
           ? item.text
-          : item.value;
+          : item.value !== undefined
+            ? item.value
+            : item.contents !== undefined
+              ? item.contents
+              : item.content;
       const text = readText(value);
       if (text.length >= result.text.length) result.text = text;
       if (item.data !== undefined) absorb(item.data, depth + 1);
@@ -174,10 +185,38 @@ export class InputSession {
     return result;
   }
 
+  _probeText(uuid) {
+    const manager = this.manager;
+    if (!manager) return '';
+    const names = [
+      'getTextEditValue', 'getTextEditContent', 'getTextEditText',
+      'getCurrentTextEditValue', 'getEditText', 'getContent', 'getText', 'getValue'
+    ];
+    for (let i = 0; i < names.length; i++) {
+      let fn;
+      try { fn = manager[names[i]]; } catch (error) { fn = null; }
+      if (typeof fn !== 'function') continue;
+      try {
+        const value = uuid ? fn.call(manager, uuid) : fn.call(manager);
+        const text = readText(value);
+        if (text) return text;
+      } catch (error) {
+        // Not every firmware exposes a read-back method.
+      }
+    }
+    return '';
+  }
+
   _handleFinished(args) {
     if (!this.pending) return;
     const result = this._parseResult(args);
     if (result.uuid && this.uuid && result.uuid !== this.uuid) return;
+    if (!result.text) result.text = this._probeText(result.uuid || this.uuid);
+    // Some firmware callbacks only return the text and omit editConfirmed.
+    if (!result.confirmed && !result.canceled && result.text) {
+      result.confirmed = true;
+      result.outcome = true;
+    }
     if (!result.outcome) return;
 
     const uuid = this.uuid;

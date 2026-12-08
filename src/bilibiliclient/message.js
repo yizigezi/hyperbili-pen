@@ -42,11 +42,33 @@ export const BilibiliClientMessageMethods = {
   // 发送私信消息
   async SendDMSessionMessage(receiver_id, msg_type, content) {
     const url = 'https://api.vc.bilibili.com/web_im/v1/web_im/send_msg';
-    const body = `msg[sender_uid]=${this.accountInfo.mid}&msg[receiver_id]=${receiver_id}&msg[receiver_type]=1&msg[msg_type]=${msg_type}&msg[dev_id]=${this.dm_deviceid}&msg[timestamp]=${Number.parseInt(
-      (new Date().getTime() / 1000).toString()
-    )}&msg[content]=${encodeURIComponent(JSON.stringify({ content: `${content}` }))}&csrf=${this.biliJct}&csrf_token=${this.biliJct}&msg[msg_status]=0&msg[new_face_version]=0&from_firework=0&build=0&mobi_app=web`;
+    const csrf = String(this.biliJct || '');
+    if (!csrf || !this.sessData) {
+      return { code: -111, message: '登录凭证缺少 bili_jct 或 SESSDATA，请重新登录' };
+    }
 
-    // 同上：字面量 + 成员赋值会被 uglify-es 搞崩，一次性展开
+    // Encode every key/value as application/x-www-form-urlencoded. In particular,
+    // msg[content] is JSON first, then form-encoded exactly once.
+    const form = {
+      'msg[sender_uid]': this.accountInfo.mid,
+      'msg[receiver_id]': receiver_id,
+      'msg[receiver_type]': 1,
+      'msg[msg_type]': msg_type,
+      'msg[dev_id]': this.dm_deviceid,
+      'msg[timestamp]': Math.floor(Date.now() / 1000),
+      'msg[content]': JSON.stringify({ content: String(content) }),
+      'msg[msg_status]': 0,
+      'msg[new_face_version]': 0,
+      from_firework: 0,
+      build: 0,
+      mobi_app: 'web',
+      csrf,
+      csrf_token: csrf
+    };
+    const body = Object.keys(form)
+      .map(key => encodeURIComponent(key) + '=' + encodeURIComponent(String(form[key])))
+      .join('&');
+
     const headers = {
       ...this.getHeaders(),
       'Content-Type': 'application/x-www-form-urlencoded',
@@ -54,7 +76,6 @@ export const BilibiliClientMessageMethods = {
       'Origin': 'https://message.bilibili.com',
       'Referer': 'https://message.bilibili.com/'
     };
-    // Content-Length 由网络层自动带，这里不再手算（原版按字节数算，适配层不需要）
 
     const response = await this.postRequestWbi(
       url,
