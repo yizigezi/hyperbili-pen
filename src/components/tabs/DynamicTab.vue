@@ -123,7 +123,7 @@ export default {
 .dynamic-tab { width: 100%; height: 0; flex: 1; min-height: 0; flex-direction: column; font-family: "HarmonyOS Sans"; background-color: #000000; }
 .dynamic-body { height: 0; flex: 1; width: 100%; padding: 8px 14px; min-height: 0; flex-direction: column; }
 .dynamic-scroll { width: 100%; height: 0; flex: 1; min-height: 0; }
-.dynamic-list { width: auto; min-height: 100%; flex-direction: row; align-items: stretch; }
+.dynamic-list { width: auto; height: 100%; min-height: 100%; flex-shrink: 0; flex-direction: row; align-items: stretch; }
 .dynamic-card { width: 300px; height: 172px; flex-shrink: 0; margin-right: 10px; padding: 10px; border-radius: 20px; background-color: #171717; flex-direction: column; }
 .author-row { width: 100%; flex-direction: row; align-items: center; }
 .author-face { width: 42px; height: 42px; border-radius: 21px; }
