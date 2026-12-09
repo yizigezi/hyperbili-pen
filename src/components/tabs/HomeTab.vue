@@ -235,7 +235,7 @@ export default {
           coinAvailable: false,
           favoriteAvailable: false
         }
-        const results = await Promise.all([
+        await Promise.all([
           biliclient.isVideoLikedByBVID(video.bvid).then(value => {
             state.liked = !!value
             state.likeAvailable = true
