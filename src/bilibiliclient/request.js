@@ -17,7 +17,7 @@ function validateCsrfPair(body, headers) {
   if (typeof body !== 'string' || !/(?:^|&)csrf=/.test(body)) return
   const bodyMatch = body.match(/(?:^|&)csrf=([^&]*)/)
   const cookie = headers && headers.Cookie ? String(headers.Cookie) : ''
-  const cookieMatch = cookie.match(/(?:^|;\\s*)bili_jct=([^;]*)/)
+  const cookieMatch = cookie.match(/(?:^|;\s*)bili_jct=([^;]*)/)
   let bodyToken = ''
   let cookieToken = ''
   try {
