@@ -157,6 +157,28 @@ export const BilibiliClientLoginMethods = {
       this.dedeUserID = accountData.dedeUserID;
       this.dedeUserID__ckMd5 = accountData.dedeUserID__ckMd5 || null;
       this.sid = accountData.sid;
+
+      // A valid SESSDATA can make read-only endpoints such as /nav succeed
+      // even when the stored bili_jct is absent. Do not enter the app with a
+      // partial credential set: every authenticated write would then fail CSRF.
+      const credentialState = {
+        sessData: !!this.sessData,
+        biliJct: !!this.biliJct,
+        dedeUserID: !!this.dedeUserID,
+        sid: !!this.sid
+      };
+      logger.log('本地凭证字段检查：' + JSON.stringify(credentialState));
+      const missingCredentials = Object.keys(credentialState).filter(key => !credentialState[key]);
+      if (missingCredentials.length) {
+        this.accountInfo = null;
+        return {
+          success: false,
+          authInvalid: true,
+          credentialIncomplete: true,
+          message: '本地凭证缺少必要字段（' + missingCredentials.join(', ') + '），请重新扫码登录'
+        };
+      }
+
       logger.log('使用存储的账号数据登录');
       this.accountInfo = null;
       let valid;
