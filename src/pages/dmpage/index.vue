@@ -10,11 +10,12 @@
       </div>
     </div>
 
+    <div class="chat-layout">
     <div class="loading" v-if="loading">
       <text class="loading-text">正在加载...</text>
     </div>
 
-    <scroll class="scroll" scroll-y="true" v-else>
+    <scroller class="scroll" scroll-y="true" show-scrollbar="false" v-else>
       <div v-for="item in messages" :key="item.msg_seqno">
         <!-- 对方的消息 -->
         <div class="targetmsg-container" v-if="item.receiver_id == myId">
@@ -46,13 +47,19 @@
         </div>
       </div>
       <div class="bottom-space"></div>
-    </scroll>
+    </scroller>
 
     <div class="sendbox">
-      <input class="sendinput" v-model="input_text" placeholder="输入私信内容" />
+      <div class="sendinput" @click="OpenSystemInput">
+        <text class="sendinput-text" :class="{ 'sendinput-placeholder': !input_text }">
+          {{ input_text || '点击输入私信内容' }}
+        </text>
+      </div>
       <div class="sendbtn" @click="SendMsg">
         <text class="sendbtn-text">发送</text>
       </div>
+    </div>
+
     </div>
 
     <div class="toast" v-if="toast">
@@ -63,6 +70,7 @@
 
 <script>
 import biliclient from '../../bilibiliclient/index.js'
+import { input } from '../../services/input.js'
 
 const REFRESH_MS = 3000
 
@@ -74,8 +82,11 @@ export default {
       targetId: 0,
       myPic: '',
       targetPic: '',
+      preview: false,
       messages: [],
       input_text: '',
+      inputOpening: false,
+      inputGeneration: 0,
       loading: true,
       toast: '',
       refreshToken: null
@@ -89,11 +100,16 @@ export default {
     onShow() {
       this.applyOptions()
       this.$page.clearTimer(this.refreshToken)
+      if (this.preview) {
+        this.loading = false
+        return
+      }
       this.UpdateMessages()
       this.refreshToken = this.$page.setInterval(() => this.UpdateMessages(), REFRESH_MS)
     },
     onLoad(opts) {
       this.applyOptions(opts)
+      if (this.preview) this.SetPreviewMessages()
     },
     onNewOptions(opts) {
       const oldTarget = this.targetId
@@ -108,8 +124,45 @@ export default {
       if (o.targetId !== undefined) this.targetId = o.targetId
       if (o.myPic !== undefined) this.myPic = o.myPic
       if (o.targetPic !== undefined) this.targetPic = o.targetPic
+      this.preview = o.preview === true || o.preview === 'true'
+    },
+    SetPreviewMessages() {
+      this.myId = 1
+      this.targetId = 2
+      this.targetPic = ''
+      this.myPic = ''
+      this.messages = [
+        {
+          msg_seqno: 1001,
+          receiver_id: this.myId,
+          msg_type: 1,
+          content: JSON.stringify({ content: '你好！这是私聊页面的预览消息。' })
+        },
+        {
+          msg_seqno: 1002,
+          receiver_id: this.targetId,
+          msg_type: 1,
+          content: JSON.stringify({ content: '底部输入框可以点开试试系统输入法。' })
+        },
+        {
+          msg_seqno: 1003,
+          receiver_id: this.myId,
+          msg_type: 1,
+          content: JSON.stringify({ content: '预览模式不会请求真实私信，也不会发送消息。' })
+        }
+      ]
+      this.loading = false
     },
     onDestroy() {
+      this.inputGeneration += 1
+      this.inputOpening = false
+      input.dispose()
+      this.$page.clearTimer(this.refreshToken)
+    },
+    onUnload() {
+      this.inputGeneration += 1
+      this.inputOpening = false
+      input.dispose()
       this.$page.clearTimer(this.refreshToken)
     },
     ParseContent(content, field = 'content') {
@@ -120,7 +173,39 @@ export default {
         return ''
       }
     },
+    async OpenSystemInput() {
+      if (this.inputOpening) return
+      const generation = ++this.inputGeneration
+      this.inputOpening = true
+      try {
+        const result = await input.open({
+          value: this.input_text,
+          placeholder: '输入私信内容',
+          maxlength: 200,
+          page: this.$page
+        })
+        if (generation !== this.inputGeneration) return
+        if (result && result.confirmed === true) {
+          this.input_text = typeof result.text === 'string' ? result.text : ''
+        } else if (result && result.error) {
+          const messages = {
+            IM_UNAVAILABLE: '当前固件未提供系统输入法接口',
+            IM_START_FAIL: '启动系统输入法失败',
+            IM_TIMEOUT: '系统输入法等待超时'
+          }
+          this.showToast(messages[result.error] || '系统输入法不可用')
+        }
+      } catch (error) {
+        this.showToast('调用系统输入法失败：' + (error && error.message ? error.message : error))
+      } finally {
+        if (generation === this.inputGeneration) this.inputOpening = false
+      }
+    },
     async SendMsg() {
+      if (this.preview) {
+        this.showToast('预览模式不发送真实消息')
+        return
+      }
       const text = String(this.input_text || '').trim()
       if (!text) return
       try {
@@ -168,10 +253,14 @@ export default {
 
 <style lang="less">
 @import '../../styles/hyper.less';
+@import '../../styles/material.less';
+
+.chat-layout { width: 100%; flex: 1; min-height: 0; flex-direction: row; }
 
 .topbar {
   width: 100%;
-  height: 60px;
+  height: 52px;
+  flex-shrink: 0;
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
@@ -194,8 +283,10 @@ export default {
 }
 
 .loading {
-  margin-top: 60px;
+  flex: 1;
+  min-height: 0;
   align-items: center;
+  justify-content: center;
 }
 
 .loading-text {
@@ -204,7 +295,9 @@ export default {
 }
 
 .scroll {
-  width: 100%;
+  width: 0;
+  flex: 1;
+  min-height: 0;
   flex-direction: column;
 }
 
@@ -240,7 +333,7 @@ export default {
   max-width: 240px;
   border-radius: 16px;
   padding: 12px;
-  background-color: #242424;
+  background-color: #171717;
   justify-content: center;
 }
 
@@ -276,25 +369,47 @@ export default {
 }
 
 .sendbox {
-  width: 100%;
-  flex-direction: row;
-  align-items: center;
-  padding: 10px 15px;
-  background-color: #1c1c1c;
+  width: 252px;
+  height: 100%;
+  min-height: 0;
+  flex-shrink: 0;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: stretch;
+  padding: 12px;
+  margin-left: 8px;
+  border-radius: 18px;
+  background-color: #171717;
 }
 
 .sendinput {
+  width: 100%;
   flex: 1;
-  height: 46px;
-  border-radius: 23px;
+  height: 0;
+  min-height: 0;
+  flex-shrink: 1;
+  border-radius: 16px;
   background-color: #242424;
-  padding: 0 18px;
+  padding: 14px 16px;
+  justify-content: flex-start;
+  align-items: flex-start;
+}
+
+.sendinput-text {
+  width: 100%;
   font-size: 18px;
   color: #ffffff;
+  max-height: none;
+}
+
+.sendinput-placeholder {
+  color: #888888;
 }
 
 .sendbtn {
-  margin-left: 12px;
+  flex-shrink: 0;
+  align-self: flex-end;
+  margin-top: 10px;
   padding: 12px 22px;
   border-radius: 20px;
   background-color: #ff7da8;
@@ -308,5 +423,6 @@ export default {
 
 .bottom-space {
   height: 30px;
+  flex-shrink: 0;
 }
 </style>

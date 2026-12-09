@@ -1,11 +1,8 @@
 /**
  * 网络适配层：统一不同运行环境的 HTTP 能力。
  *
- * 三级降级（纯前端，不依赖原生模块）：
- *   1) `$falcon.jsapi.http.request(opts, cb)` —— 笔上 Falcon 的 http jsapi
- *      （weatheronyddictpen 实证存在；响应形状未完全公开，故 rawResponse 原样保留）
- *   2) `import('http')` —— 若固件把它注册成 jsapi 模块
- *   3) `global.execShell('curl ...')` —— PenMusic 文档化的 shell 桥，curl -i 保头
+ * 网络通道：Falcon HTTP / http 模块用于普通请求；跨域登录明确使用自带 native hyperHttp，
+ * 由 C worker 直接 fork/exec curl argv，不依赖系统 execShell，且不跟随 3xx。
  *
  * 对外：
  *   rawRequest({url, method, headers, body}) -> {status, headers, bodyText, rawResponse, source}
@@ -14,30 +11,17 @@
  */
 import logger from './logger.js';
 
-// ---- execShell 桥（与 readex-nt FileSystem.js 同思路）----
-
-async function getExecShell() {
-  if (typeof global !== 'undefined' && global && typeof global.execShell === 'function') {
-    return global.execShell.bind(global);
-  }
-  if (typeof globalThis !== 'undefined' && typeof globalThis.execShell === 'function') {
-    return globalThis.execShell.bind(globalThis);
-  }
-  try {
-    const module = await import('global');
-    const Global = module.default || module.Global;
-    const api = Global && typeof Global === 'function' ? new Global() : (Global || module);
-    if (api && typeof api.execShell === 'function') {
-      return api.execShell.bind(api);
-    }
-  } catch (e) {
-    // fallthrough
-  }
-  throw new Error('当前环境无 execShell');
-}
-
-function shellQuote(value) {
-  return "'" + String(value).replace(/'/g, "'\\''") + "'";
+// 日志中隐藏跨域登录票据等 URL 查询凭据。
+function sanitizeUrlForLog(url) {
+  const parts = String(url).split('?');
+  if (parts.length < 2) return String(url);
+  const query = parts.slice(1).join('?').split('&').map(item => {
+    const pair = item.split('=');
+    const name = decodeURIComponent(pair[0] || '').toLowerCase();
+    if (['ticket', 'token', 'access_token', 'refresh_token', 'qrcode_key'].includes(name)) pair[1] = '[REDACTED]';
+    return pair.join('=');
+  });
+  return parts[0] + '?' + query.join('&');
 }
 
 // ---- 响应归一化 ----
@@ -75,7 +59,7 @@ function extractStatus(raw, headers) {
     }
   }
   if (headers && typeof headers[':status'] === 'number') return headers[':status'];
-  return 200; // 拿不到就当成功，靠业务 code 兜底
+  return 0; // 未暴露 HTTP 状态；调用方须结合响应体判断，不能默认为成功
 }
 
 // ---- 三级请求实现 ----
@@ -132,62 +116,75 @@ async function requestViaHttpModule({ url, method, headers, body }) {
   };
 }
 
-async function requestViaCurl({ url, method, headers, body }) {
-  const exec = await getExecShell();
-  let cmd = 'curl -sS -i -X ' + shellQuote(method || 'GET') + ' ' + shellQuote(url);
-  for (const k of Object.keys(headers || {})) {
-    cmd += ' -H ' + shellQuote(k + ': ' + headers[k]);
+async function requestViaNative({ url, method, headers, body }) {
+  const mod = await import('hyperHttp');
+  const api = mod.default || mod;
+  if (!api || typeof api.submit !== 'function' || typeof api.poll !== 'function') {
+    throw new Error('原生 hyperHttp 模块不可用');
   }
-  if (body != null) {
-    cmd += ' --data-binary ' + shellQuote(body);
-  }
-  const result = await exec(cmd);
-  const text = typeof result === 'string' ? result
-    : (result && (result.output || result.stdout || result.data || result.text)) || String(result);
-
-  // 抓最后一个 HTTP 头块（curl -i 遇 3xx 时头可能有多段，body 在最后一段后）
-  const parts = text.split(/\r?\n\r?\n/);
-  // 从头往后找第一段以 HTTP/ 开头的作头块
-  let headBlock = '';
-  let bodyStart = 0;
-  for (let i = 0; i < parts.length; i++) {
-    if (/^HTTP\//.test(parts[i])) {
-      headBlock = parts[i];
-      bodyStart = i + 1;
-      break;
-    }
-  }
+  const headerLines = Object.keys(headers || {}).map(k => k + ': ' + headers[k]);
+  const id = api.submit(String(url), method || 'GET', headerLines, body == null ? null : String(body));
+  const task = await new Promise((resolve, reject) => {
+    const started = Date.now();
+    const poll = () => {
+      let result;
+      try { result = api.poll(id); } catch (error) { reject(error); return; }
+      if (result === null) {
+        if (Date.now() - started > 35000) { reject(new Error('原生 HTTP 请求等待超时')); return; }
+        setTimeout(poll, 30);
+        return;
+      }
+      if (!result.ok) { reject(new Error(result.error || '原生 curl 请求失败')); return; }
+      resolve(result.raw || '');
+    };
+    poll();
+  });
+  // curl --dump-header captures every redirect hop; the final body is appended separately by C.
+  const parts = task.split(/\r?\n\r?\n/);
+  const headerBlocks = parts.filter(part => /^HTTP\//.test(part));
   const head = {};
-  const lines = headBlock.split(/\r?\n/);
-  const statusLine = lines.shift() || '';
-  for (const line of lines) {
-    const idx = line.indexOf(':');
-    if (idx > 0) {
+  const allSetCookies = [];
+  for (let i = 0; i < headerBlocks.length; i++) {
+    const target = i === headerBlocks.length - 1 ? head : null;
+    const lines = headerBlocks[i].split(/\r?\n/);
+    for (let j = 1; j < lines.length; j++) {
+      const line = lines[j];
+      const idx = line.indexOf(':');
+      if (idx <= 0) continue;
       const k = line.slice(0, idx).trim().toLowerCase();
       const v = line.slice(idx + 1).trim();
-      if (head[k]) head[k] = [head[k], v].flat().join(', ');
-      else head[k] = v;
+      if (k === 'set-cookie') allSetCookies.push(v);
+      else if (target) {
+        if (target[k]) target[k] = Array.isArray(target[k]) ? target[k].concat(v) : [target[k], v];
+        else target[k] = v;
+      }
     }
   }
-  const m = statusLine.match(/HTTP\/[\d.]+\s+(\d{3})/);
+  if (allSetCookies.length) head['set-cookie'] = allSetCookies;
+  const finalBlock = headerBlocks.length ? headerBlocks[headerBlocks.length - 1] : '';
+  const match = finalBlock.match(/HTTP\/[\d.]+\s+(\d{3})/);
   return {
-    status: m ? parseInt(m[1], 10) : 0,
+    status: match ? parseInt(match[1], 10) : 0,
     headers: head,
-    bodyText: parts.slice(bodyStart).join('\n\n'),
-    rawResponse: text,
-    source: 'execShell(curl)'
+    bodyText: parts.slice(headerBlocks.length).join('\r\n\r\n'),
+    rawResponse: task,
+    source: 'native.hyperHttp(curl redirect chain)'
   };
 }
 
 // ---- 对外接口 ----
 
-export async function rawRequest({ url, method, headers, body }) {
-  const tiers = [requestViaFalconHttp, requestViaHttpModule, requestViaCurl];
+export async function rawRequest({ url, method, headers, body, transport }) {
+  // crossDomain 明确指定 native：必须走 C JSAPI + 系统 curl，不能回退到 Falcon。
+  // 普通 API 请求仍优先使用 Falcon，只有其不可用时才尝试原生传输。
+  const tiers = (transport === 'native' || transport === 'curl')
+    ? [requestViaNative]
+    : [requestViaFalconHttp, requestViaHttpModule, requestViaNative];
   let lastErr = null;
   for (const tier of tiers) {
     try {
       const res = await tier({ url, method, headers, body });
-      logger.log('http[' + res.source + ']', method || 'GET', url, '->', res.status,
+      logger.log('http[' + res.source + ']', method || 'GET', sanitizeUrlForLog(url), '->', res.status,
         res.headers === null ? '(headers 不可见)' : '');
       return res;
     } catch (err) {

@@ -13,6 +13,13 @@ import http from '../utils/http.js';
 import logger from '../utils/logger.js';
 import { getMixinKey } from './utils.js';
 
+function makeRequestError(message, kind, status) {
+  const error = new Error(message);
+  error.kind = kind;
+  if (typeof status === 'number') error.status = status;
+  return error;
+}
+
 export class BiliClient {
   constructor() {
     // 版本号
@@ -25,6 +32,7 @@ export class BiliClient {
     this.sessData = null;
     this.biliJct = null;
     this.dedeUserID = null;
+    this.dedeUserID__ckMd5 = null;
     this.sid = null;
 
     // B站账号信息（nav 接口返回）
@@ -61,7 +69,9 @@ export class BiliClient {
   getCookieString() {
     let cookies = `buvid3=${this.buvid3}; buvid4=${this.buvid4}; `;
     if (this.sessData) {
-      cookies += `SESSDATA=${this.sessData}; bili_jct=${this.biliJct}; DedeUserID=${this.dedeUserID}; sid=${this.sid}; `;
+      cookies += `SESSDATA=${this.sessData}; bili_jct=${this.biliJct}; DedeUserID=${this.dedeUserID}; `;
+      if (this.dedeUserID__ckMd5) cookies += `DedeUserID__ckMd5=${this.dedeUserID__ckMd5}; `;
+      cookies += `sid=${this.sid}; `;
     }
     // 专栏保持旧版
     cookies += 'opus-goback=1';
@@ -95,11 +105,29 @@ export class BiliClient {
     logger.log('getRequest: ' + url);
     try {
       const res = await http.getJson(url, this.getHeaders());
-      return { code: res.status, data: res.json, headers: res.headers, rawText: res.bodyText };
+      if (!res || typeof res.status !== 'number') {
+        throw makeRequestError('GET请求未收到有效 HTTP 响应', 'transport');
+      }
+      if (res.status >= 100 && (res.status < 200 || res.status >= 300)) {
+        throw makeRequestError('GET请求 HTTP 状态异常（' + res.status + '）', 'http', res.status);
+      }
+      if (!res.json || typeof res.json !== 'object') {
+        if (res.status < 100) {
+          throw makeRequestError('GET请求未收到有效 HTTP 响应', 'transport');
+        }
+        throw makeRequestError('GET请求响应不是有效 JSON', 'response', res.status);
+      }
+      return { code: res.status || 200, data: res.json, headers: res.headers, rawText: res.bodyText };
     } catch (error) {
       logger.error('GET请求失败，详细数据：', error);
+      if (error && error.kind) throw error;
+      const requestError = makeRequestError(
+        'GET请求网络失败：' + (error && error.message ? error.message : String(error)),
+        'transport'
+      );
+      requestError.cause = error;
+      throw requestError;
     }
-    return undefined;
   }
 
   // 发送带Wbi签名的GET请求
@@ -112,24 +140,38 @@ export class BiliClient {
 
   // 发送POST请求
   async postRequest(url, data, content_type, custom_headers = null) {
-    logger.log(`postRequest: ${url}, body: ${data}, contentType: ${content_type}`);
+    // Never log request bodies: private messages and CSRF tokens are carried here.
+    logger.log(`postRequest: ${url}, contentType: ${content_type}`);
     let headers = { ...this.getHeaders(), 'Content-Type': content_type };
     if (custom_headers) {
-      headers = custom_headers;
+      // Merge overrides instead of discarding the Cookie and Content-Type headers.
+      headers = { ...headers, ...custom_headers };
     }
     try {
-      const res = await http.rawRequest({ url, method: 'POST', headers, body: data });
+      // All authenticated writes use the native curl worker. The Falcon HTTP
+      // bridge has inconsistent handling of raw form bodies/custom Cookie headers
+      // on this firmware, which can make valid bili_jct + csrf pairs arrive mismatched.
+      const res = await http.rawRequest({ url, method: 'POST', headers, body: data, transport: 'native' });
+      if (!res || typeof res.status !== 'number' || (res.status < 100 && !res.bodyText)) {
+        throw makeRequestError('POST请求未收到有效 HTTP 响应', 'transport');
+      }
       let json = null;
       try {
         json = res.bodyText ? JSON.parse(res.bodyText) : null;
       } catch (e) {
         json = null;
       }
-      return { code: res.status, data: json, headers: res.headers, rawText: res.bodyText };
+      return { code: res.status || 200, data: json, headers: res.headers, rawText: res.bodyText };
     } catch (error) {
       logger.error('POST请求失败，详细数据：', error);
+      if (error && error.kind) throw error;
+      const requestError = makeRequestError(
+        'POST请求网络失败：' + (error && error.message ? error.message : String(error)),
+        'transport'
+      );
+      requestError.cause = error;
+      throw requestError;
     }
-    return undefined;
   }
 
   // 发送带Wbi签名的POST请求
