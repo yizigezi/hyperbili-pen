@@ -21,8 +21,8 @@ function validateCsrfPair(body, headers) {
   let bodyToken = ''
   let cookieToken = ''
   try {
-    bodyToken = decodeURIComponent((bodyMatch && bodyMatch[1]) || '').replace(/\\+/g, ' ')
-    cookieToken = decodeURIComponent((cookieMatch && cookieMatch[1]) || '').replace(/\\+/g, ' ')
+    bodyToken = decodeURIComponent((bodyMatch && bodyMatch[1]) || '').replace(/\+/g, ' ')
+    cookieToken = decodeURIComponent((cookieMatch && cookieMatch[1]) || '').replace(/\+/g, ' ')
   } catch (error) {
     throw makeRequestError('CSRF 凭证编码无效，请重新登录', 'csrf')
   }
