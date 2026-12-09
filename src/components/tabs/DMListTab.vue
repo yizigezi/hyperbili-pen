@@ -3,6 +3,7 @@
 
     <div class="page-body dm-list-body">
       <div class="local-status" v-if="loading"><text class="empty-text">正在加载…</text></div>
+      <div class="local-status" v-else-if="viewSessions.length === 0"><text class="empty-text">暂时没有私信会话</text></div>
       <scroller class="dm-list-scroll" scroll-x="true" scroll-y="false" show-scrollbar="false" v-else>
         <div class="dm-card-list">
           <div class="dm-card" v-for="item in viewSessions" :key="item.talker_id" @click="GoDMPage(item.talker_id)">
@@ -98,7 +99,7 @@ export default {
 .dm-list-tab { width: 100%; height: 0; flex: 1; min-height: 0; flex-direction: column; font-family: "HarmonyOS Sans"; background-color: #000000; }
 .dm-list-body { height: 0; flex: 1; width: 100%; padding: 8px 16px; min-height: 0; flex-direction: column; }
 .dm-list-scroll { width: 100%; height: 0; flex: 1; min-height: 0; }
-.dm-card-list { width: auto; min-height: 100%; flex-direction: row; align-items: center; }
+.dm-card-list { width: auto; height: 100%; min-height: 100%; flex-shrink: 0; flex-direction: row; align-items: center; }
 .dm-card { position: relative; width: 174px; height: 154px; flex-shrink: 0; margin-right: 10px; padding: 12px; border-radius: 20px; background-color: #171717; flex-direction: column; align-items: center; justify-content: center; }
 .dm-avatar { width: 62px; height: 62px; border-radius: 31px; }
 .dm-name { width: 100%; margin-top: 12px; color: #f5f5f5; font-size: 15px; font-weight: bold; text-align: center; text-overflow: ellipsis; }
