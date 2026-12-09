@@ -144,10 +144,14 @@ export class BiliClient {
     logger.log(`postRequest: ${url}, contentType: ${content_type}`);
     let headers = { ...this.getHeaders(), 'Content-Type': content_type };
     if (custom_headers) {
-      headers = custom_headers;
+      // Merge overrides instead of discarding the Cookie and Content-Type headers.
+      headers = { ...headers, ...custom_headers };
     }
     try {
-      const res = await http.rawRequest({ url, method: 'POST', headers, body: data });
+      // All authenticated writes use the native curl worker. The Falcon HTTP
+      // bridge has inconsistent handling of raw form bodies/custom Cookie headers
+      // on this firmware, which can make valid bili_jct + csrf pairs arrive mismatched.
+      const res = await http.rawRequest({ url, method: 'POST', headers, body: data, transport: 'native' });
       if (!res || typeof res.status !== 'number' || (res.status < 100 && !res.bodyText)) {
         throw makeRequestError('POST请求未收到有效 HTTP 响应', 'transport');
       }
