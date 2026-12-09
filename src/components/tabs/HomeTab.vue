@@ -50,11 +50,10 @@
               <text class="file-property-label" v-if="videoDetail">{{ VideoOwner(videoDetail) }} · {{ VideoDuration(videoDetail) }}</text>
               <text class="file-property-label" v-if="videoActionLoading">正在读取操作状态…</text>
               <div v-else-if="videoActionLoaded">
-                <div class="file-open-row" @click="RunVideoAction('like')"><text class="file-open-label">{{ videoActionState.liked ? '取消点赞' : '点赞' }} · {{ FormatCount(videoDetail.stat && videoDetail.stat.like) }}</text></div>
-                <div class="file-open-row" :class="videoActionState.coined ? 'file-open-row-disabled' : ''" @click="RunVideoAction('coin')"><text class="file-open-label">{{ videoActionState.coined ? '已投币' : '投币' }} · {{ FormatCount(videoDetail.stat && videoDetail.stat.coin) }}</text></div>
-                <div class="file-open-row" @click="RunVideoAction('favorite')"><text class="file-open-label">{{ videoActionState.favoriteFolderIds.length ? '取消收藏' : '收藏到默认收藏夹' }} · {{ FormatCount(videoDetail.stat && videoDetail.stat.favorite) }}</text></div>
+                <div class="file-open-row" :class="!videoActionState.likeAvailable ? 'file-open-row-disabled' : ''" @click="RunVideoAction('like')"><text class="file-open-label">{{ !videoActionState.likeAvailable ? '点赞状态不可用' : (videoActionState.liked ? '取消点赞' : '点赞') }} · {{ FormatCount(videoDetail.stat && videoDetail.stat.like) }}</text></div>
+                <div class="file-open-row" :class="!videoActionState.coinAvailable || videoActionState.coined ? 'file-open-row-disabled' : ''" @click="RunVideoAction('coin')"><text class="file-open-label">{{ !videoActionState.coinAvailable ? '投币状态不可用' : (videoActionState.coined ? '已投币' : '投币') }} · {{ FormatCount(videoDetail.stat && videoDetail.stat.coin) }}</text></div>
+                <div class="file-open-row" :class="!videoActionState.favoriteAvailable ? 'file-open-row-disabled' : ''" @click="RunVideoAction('favorite')"><text class="file-open-label">{{ !videoActionState.favoriteAvailable ? '收藏状态不可用' : (videoActionState.favoriteFolderIds.length ? '取消收藏' : '收藏到默认收藏夹') }} · {{ FormatCount(videoDetail.stat && videoDetail.stat.favorite) }}</text></div>
               </div>
-              <text class="file-property-value" v-else-if="videoDetail">操作状态不可用，暂不能安全操作</text>
             </div>
             <div v-else class="file-properties">
               <text class="file-property-label" v-if="uploaderLoading">正在读取UP主资料…</text>
@@ -95,7 +94,7 @@ export default {
       videoDetail: null,
       videoActionLoading: false,
       videoActionLoaded: false,
-      videoActionState: { liked: false, coined: false, favoriteFolderIds: [] },
+      videoActionState: { liked: false, coined: false, favoriteFolderIds: [], likeAvailable: false, coinAvailable: false, favoriteAvailable: false },
       favoriteFolders: [],
       uploaderInfo: null,
       uploaderStats: null,
@@ -210,7 +209,7 @@ export default {
       this.videoDetail = null
       this.videoActionLoading = true
       this.videoActionLoaded = false
-      this.videoActionState = { liked: false, coined: false, favoriteFolderIds: [] }
+      this.videoActionState = { liked: false, coined: false, favoriteFolderIds: [], likeAvailable: false, coinAvailable: false, favoriteAvailable: false }
       this.favoriteFolders = []
       this.uploaderInfo = null
       this.uploaderStats = null
@@ -227,21 +226,36 @@ export default {
         this.videoDetail = detail
         const mid = detail.owner && detail.owner.mid
         if (!mid || !detail.aid) throw new Error('视频缺少UP主或视频编号')
+        const stateErrors = []
+        const state = {
+          liked: false,
+          coined: false,
+          favoriteFolderIds: [],
+          likeAvailable: false,
+          coinAvailable: false,
+          favoriteAvailable: false
+        }
         const results = await Promise.all([
-          biliclient.isVideoLikedByBVID(video.bvid),
-          biliclient.isVideoCoinedByBVID(video.bvid),
-          biliclient.getUserFavouriteFoldersWithVideoState(mid, detail.aid)
+          biliclient.isVideoLikedByBVID(video.bvid).then(value => {
+            state.liked = !!value
+            state.likeAvailable = true
+          }).catch(error => stateErrors.push('点赞状态：' + (error && error.message ? error.message : '读取失败'))),
+          biliclient.isVideoCoinedByBVID(video.bvid).then(value => {
+            state.coined = !!value
+            state.coinAvailable = true
+          }).catch(error => stateErrors.push('投币状态：' + (error && error.message ? error.message : '读取失败'))),
+          biliclient.getUserFavouriteFoldersWithVideoState(mid, detail.aid).then(data => {
+            this.favoriteFolders = data.list
+            state.favoriteFolderIds = data.list
+              .filter(folder => Number(folder.fav_state) === 1)
+              .map(folder => folder.id)
+            state.favoriteAvailable = true
+          }).catch(error => stateErrors.push('收藏状态：' + (error && error.message ? error.message : '读取失败')))
         ])
         if (generation !== this.actionGeneration) return
-        this.favoriteFolders = results[2].list
-        this.videoActionState = {
-          liked: !!results[0],
-          coined: !!results[1],
-          favoriteFolderIds: results[2].list
-            .filter(folder => Number(folder.fav_state) === 1)
-            .map(folder => folder.id)
-        }
+        this.videoActionState = state
         this.videoActionLoaded = true
+        if (stateErrors.length) this.actionError = stateErrors.join('；')
       } catch (error) {
         if (generation === this.actionGeneration) {
           this.actionError = error && error.message ? error.message : '读取视频操作状态失败'
@@ -255,24 +269,41 @@ export default {
       const bvid = this.videoDetail.bvid
       const mid = this.videoDetail.owner && this.videoDetail.owner.mid
       const aid = this.videoDetail.aid
-      const results = await Promise.all([
-        biliclient.isVideoLikedByBVID(bvid),
-        biliclient.isVideoCoinedByBVID(bvid),
-        biliclient.getUserFavouriteFoldersWithVideoState(mid, aid)
+      const state = {
+        liked: this.videoActionState.liked,
+        coined: this.videoActionState.coined,
+        favoriteFolderIds: this.videoActionState.favoriteFolderIds.slice(),
+        likeAvailable: false,
+        coinAvailable: false,
+        favoriteAvailable: false
+      }
+      const stateErrors = []
+      await Promise.all([
+        biliclient.isVideoLikedByBVID(bvid).then(value => {
+          state.liked = !!value
+          state.likeAvailable = true
+        }).catch(error => stateErrors.push('点赞状态：' + (error && error.message ? error.message : '读取失败'))),
+        biliclient.isVideoCoinedByBVID(bvid).then(value => {
+          state.coined = !!value
+          state.coinAvailable = true
+        }).catch(error => stateErrors.push('投币状态：' + (error && error.message ? error.message : '读取失败'))),
+        biliclient.getUserFavouriteFoldersWithVideoState(mid, aid).then(data => {
+          this.favoriteFolders = data.list
+          state.favoriteFolderIds = data.list
+            .filter(folder => Number(folder.fav_state) === 1)
+            .map(folder => folder.id)
+          state.favoriteAvailable = true
+        }).catch(error => stateErrors.push('收藏状态：' + (error && error.message ? error.message : '读取失败')))
       ])
       if (generation !== this.actionGeneration) return
-      this.favoriteFolders = results[2].list
-      this.videoActionState = {
-        liked: !!results[0],
-        coined: !!results[1],
-        favoriteFolderIds: results[2].list
-          .filter(folder => Number(folder.fav_state) === 1)
-          .map(folder => folder.id)
-      }
+      this.videoActionState = state
+      if (stateErrors.length) this.actionError = stateErrors.join('；')
     },
     async RunVideoAction(action) {
       if (this.actionBusy || this.videoActionLoading || !this.videoActionLoaded || !this.videoDetail) return
-      if (action === 'coin' && this.videoActionState.coined) return
+      if (action === 'like' && !this.videoActionState.likeAvailable) return
+      if (action === 'coin' && (!this.videoActionState.coinAvailable || this.videoActionState.coined)) return
+      if (action === 'favorite' && !this.videoActionState.favoriteAvailable) return
       const generation = this.actionGeneration
       const detail = this.videoDetail
       this.actionBusy = true
@@ -368,7 +399,7 @@ export default {
       this.actionPanelVisible = false
       this.videoDetail = null
       this.videoActionLoaded = false
-      this.videoActionState = { liked: false, coined: false, favoriteFolderIds: [] }
+      this.videoActionState = { liked: false, coined: false, favoriteFolderIds: [], likeAvailable: false, coinAvailable: false, favoriteAvailable: false }
       this.favoriteFolders = []
       this.uploaderInfo = null
       this.uploaderStats = null
