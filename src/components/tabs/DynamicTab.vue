@@ -2,7 +2,7 @@
   <div class="dynamic-tab">
 
     <div class="page-body dynamic-body">
-      <scroller class="dynamic-scroll" scroll-x="true" scroll-y="false" show-scrollbar="false">
+      <scroller class="dynamic-scroll" :style="{flexDirection: 'row'}" scroll-direction="horizontal" show-scrollbar="false">
         <div class="local-status" v-if="loading && items.length === 0"><text class="empty-text">正在加载关注动态…</text></div>
         <div class="local-status" v-else-if="error && items.length === 0">
           <text class="error-text">{{ error }}</text>
@@ -120,9 +120,9 @@ export default {
 <style lang="less">
 @import '../../styles/hyper.less';
 @import '../../styles/material.less';
-.dynamic-tab { width: 100%; height: 0; flex: 1; min-height: 0; flex-direction: column; font-family: "HarmonyOS Sans"; background-color: #000000; }
-.dynamic-body { height: 0; flex: 1; width: 100%; padding: 8px 14px; min-height: 0; flex-direction: column; }
-.dynamic-scroll { width: 100%; height: 0; flex: 1; min-height: 0; }
+.dynamic-tab { width: 100%; flex: 1; min-height: 0; flex-direction: column; font-family: "HarmonyOS Sans"; background-color: #000000; }
+.dynamic-body { flex: 1; width: 100%; padding: 8px 14px; min-height: 0; flex-direction: column; }
+.dynamic-scroll { width: 0; flex: 1; min-height: 0; }
 .dynamic-list { width: auto; height: 100%; min-height: 100%; flex-shrink: 0; flex-direction: row; align-items: stretch; }
 .dynamic-card { width: 300px; height: 172px; flex-shrink: 0; margin-right: 10px; padding: 10px; border-radius: 20px; background-color: #171717; flex-direction: column; }
 .author-row { width: 100%; flex-direction: row; align-items: center; }
