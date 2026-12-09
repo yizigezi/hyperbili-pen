@@ -13,6 +13,24 @@ import http from '../utils/http.js';
 import logger from '../utils/logger.js';
 import { getMixinKey } from './utils.js';
 
+function validateCsrfPair(body, headers) {
+  if (typeof body !== 'string' || !/(?:^|&)csrf=/.test(body)) return
+  const bodyMatch = body.match(/(?:^|&)csrf=([^&]*)/)
+  const cookie = headers && headers.Cookie ? String(headers.Cookie) : ''
+  const cookieMatch = cookie.match(/(?:^|;\\s*)bili_jct=([^;]*)/)
+  let bodyToken = ''
+  let cookieToken = ''
+  try {
+    bodyToken = decodeURIComponent((bodyMatch && bodyMatch[1]) || '').replace(/\\+/g, ' ')
+    cookieToken = decodeURIComponent((cookieMatch && cookieMatch[1]) || '').replace(/\\+/g, ' ')
+  } catch (error) {
+    throw makeRequestError('CSRF 凭证编码无效，请重新登录', 'csrf')
+  }
+  if (!bodyToken || !cookieToken || bodyToken !== cookieToken) {
+    throw makeRequestError('CSRF 请求凭证与登录 Cookie 不一致，请重新登录', 'csrf')
+  }
+}
+
 function makeRequestError(message, kind, status) {
   const error = new Error(message);
   error.kind = kind;
@@ -147,6 +165,9 @@ export class BiliClient {
       // Merge overrides instead of discarding the Cookie and Content-Type headers.
       headers = { ...headers, ...custom_headers };
     }
+    // Catch mismatched CSRF form data before it reaches the native transport.
+    // Never log either token: both values are authentication secrets.
+    validateCsrfPair(data, headers)
     try {
       // All authenticated writes use the native curl worker. The Falcon HTTP
       // bridge has inconsistent handling of raw form bodies/custom Cookie headers
