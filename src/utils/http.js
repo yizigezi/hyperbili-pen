@@ -1,8 +1,8 @@
 /**
  * 网络适配层：统一不同运行环境的 HTTP 能力。
  *
- * 网络通道：Falcon HTTP / http 模块用于普通请求；跨域登录明确使用自带 native hyperHttp，
- * 由 C worker 直接 fork/exec curl argv，不依赖系统 execShell，且不跟随 3xx。
+ * 网络通道：所有 HTTP 请求统一使用 native hyperHttp，
+ * 由 C worker 直接执行 curl argv，不依赖 Falcon HTTP bridge 或动态 http 模块。
  *
  * 对外：
  *   rawRequest({url, method, headers, body}) -> {status, headers, bodyText, rawResponse, source}
@@ -62,7 +62,7 @@ function extractStatus(raw, headers) {
   return 0; // 未暴露 HTTP 状态；调用方须结合响应体判断，不能默认为成功
 }
 
-// ---- 三级请求实现 ----
+// ---- 请求实现 ----
 
 async function requestViaFalconHttp({ url, method, headers, body }) {
   const http = (typeof $falcon !== 'undefined' && $falcon.jsapi && $falcon.jsapi.http)
@@ -175,23 +175,12 @@ async function requestViaNative({ url, method, headers, body }) {
 // ---- 对外接口 ----
 
 export async function rawRequest({ url, method, headers, body, transport }) {
-  // crossDomain 明确指定 native：必须走 C JSAPI + 系统 curl，不能回退到 Falcon。
-  // 普通 API 请求仍优先使用 Falcon，只有其不可用时才尝试原生传输。
-  const tiers = (transport === 'native' || transport === 'curl')
-    ? [requestViaNative]
-    : [requestViaFalconHttp, requestViaHttpModule, requestViaNative];
-  let lastErr = null;
-  for (const tier of tiers) {
-    try {
-      const res = await tier({ url, method, headers, body });
-      logger.log('http[' + res.source + ']', method || 'GET', sanitizeUrlForLog(url), '->', res.status,
-        res.headers === null ? '(headers 不可见)' : '');
-      return res;
-    } catch (err) {
-      lastErr = err;
-    }
-  }
-  throw lastErr || new Error('所有网络通道均不可用');
+  // 所有请求统一走 native curl。禁止自动回退到 Falcon/http 模块，
+  // 避免不同通道对 Cookie、请求体、响应头和重定向的处理不一致。
+  const res = await requestViaNative({ url, method, headers, body });
+  logger.log('http[' + res.source + ']', method || 'GET', sanitizeUrlForLog(url), '->', res.status,
+    res.headers === null ? '(headers 不可见)' : '');
+  return res;
 }
 
 export async function getJson(url, headers) {
