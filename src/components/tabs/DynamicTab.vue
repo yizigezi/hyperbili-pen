@@ -124,15 +124,15 @@ export default {
 .dynamic-body { height: 0; flex: 1; width: 100%; padding: 8px 14px; min-height: 0; flex-direction: column; }
 .dynamic-scroll { width: 100%; height: 0; flex: 1; min-height: 0; }
 .dynamic-list { width: auto; min-height: 100%; flex-direction: row; align-items: stretch; }
-.dynamic-card { width: 300px; height: 190px; flex-shrink: 0; margin-right: 10px; padding: 12px; border-radius: 20px; background-color: #171717; flex-direction: column; }
+.dynamic-card { width: 300px; height: 172px; flex-shrink: 0; margin-right: 10px; padding: 10px; border-radius: 20px; background-color: #171717; flex-direction: column; }
 .author-row { width: 100%; flex-direction: row; align-items: center; }
 .author-face { width: 42px; height: 42px; border-radius: 21px; }
 .author-info { flex: 1; margin-left: 10px; }
 .author-name { color: #ffffff; font-size: 15px; font-weight: bold; }
 .author-action { color: #aaa0a5; font-size: 11px; margin-top: 3px; }
 .publish-time { color: #8c8589; font-size: 10px; }
-.dynamic-text { color: #eeeeee; font-size: 13px; max-height: 40px; margin-top: 7px; text-overflow: ellipsis; }
-.dynamic-image { width: 100%; height: 72px; margin-top: 7px; border-radius: 12px; object-fit: cover; }
+.dynamic-text { color: #eeeeee; font-size: 13px; max-height: 36px; margin-top: 6px; text-overflow: ellipsis; }
+.dynamic-image { width: 100%; height: 56px; margin-top: 6px; border-radius: 12px; object-fit: cover; }
 .list-footer { width: 96px; min-height: 28px; flex-shrink: 0; align-items: center; justify-content: center; }
 .footer-text { color: #999999; font-size: 11px; }
 .dynamic-refresh { position: absolute; right: 16px; top: 8px; height: 34px; padding: 0 14px; border-radius: 17px; align-items: center; justify-content: center; background-color: #29202a; }
