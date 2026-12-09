@@ -1,7 +1,12 @@
 <template>
   <div class="page">
+    <div class="login-progress" v-if="loginInProgress">
+      <text class="progress-title">正在登录</text>
+      <text class="progress-description">{{ loginProgressText }}</text>
+    </div>
+
     <!-- 第 1 页：凭证密钥 -->
-    <div class="screen" v-if="currentStep !== 'qr'">
+    <div class="screen" v-if="!loginInProgress && currentStep !== 'qr'">
       <div class="key-info">
         <text class="title">{{ currentStep === 'confirm' ? '确认凭证密钥' : '凭证密钥' }}</text>
         <text class="description">{{ currentStep === 'confirm' ? '请再次输入刚才设置的数字密钥。' : '首次使用需要设置密钥；已有凭证库请输入原密钥。' }}</text>
@@ -23,30 +28,30 @@
 
       <div class="keypad">
         <div class="key-row">
-          <div class="number-key" @click="AppendDigit('1')"><text class="number-key-text">1</text></div>
-          <div class="number-key" @click="AppendDigit('2')"><text class="number-key-text">2</text></div>
-          <div class="number-key" @click="AppendDigit('3')"><text class="number-key-text">3</text></div>
+          <div class="number-key" :class="pressedKey === '1' ? 'number-key-pressed' : ''" @click="AppendDigit('1')"><text class="number-key-text">1</text></div>
+          <div class="number-key" :class="pressedKey === '2' ? 'number-key-pressed' : ''" @click="AppendDigit('2')"><text class="number-key-text">2</text></div>
+          <div class="number-key" :class="pressedKey === '3' ? 'number-key-pressed' : ''" @click="AppendDigit('3')"><text class="number-key-text">3</text></div>
         </div>
         <div class="key-row">
-          <div class="number-key" @click="AppendDigit('4')"><text class="number-key-text">4</text></div>
-          <div class="number-key" @click="AppendDigit('5')"><text class="number-key-text">5</text></div>
-          <div class="number-key" @click="AppendDigit('6')"><text class="number-key-text">6</text></div>
+          <div class="number-key" :class="pressedKey === '4' ? 'number-key-pressed' : ''" @click="AppendDigit('4')"><text class="number-key-text">4</text></div>
+          <div class="number-key" :class="pressedKey === '5' ? 'number-key-pressed' : ''" @click="AppendDigit('5')"><text class="number-key-text">5</text></div>
+          <div class="number-key" :class="pressedKey === '6' ? 'number-key-pressed' : ''" @click="AppendDigit('6')"><text class="number-key-text">6</text></div>
         </div>
         <div class="key-row">
-          <div class="number-key" @click="AppendDigit('7')"><text class="number-key-text">7</text></div>
-          <div class="number-key" @click="AppendDigit('8')"><text class="number-key-text">8</text></div>
-          <div class="number-key" @click="AppendDigit('9')"><text class="number-key-text">9</text></div>
+          <div class="number-key" :class="pressedKey === '7' ? 'number-key-pressed' : ''" @click="AppendDigit('7')"><text class="number-key-text">7</text></div>
+          <div class="number-key" :class="pressedKey === '8' ? 'number-key-pressed' : ''" @click="AppendDigit('8')"><text class="number-key-text">8</text></div>
+          <div class="number-key" :class="pressedKey === '9' ? 'number-key-pressed' : ''" @click="AppendDigit('9')"><text class="number-key-text">9</text></div>
         </div>
         <div class="key-row">
-          <div class="number-key number-key-action" @click="ClearPassword"><text class="number-key-small">清空</text></div>
-          <div class="number-key" @click="AppendDigit('0')"><text class="number-key-text">0</text></div>
-          <div class="number-key number-key-action" @click="Backspace"><text class="number-key-small">退格</text></div>
+          <div class="number-key number-key-action" :class="pressedKey === 'clear' ? 'number-key-pressed' : ''" @click="ClearPassword"><text class="number-key-small">清空</text></div>
+          <div class="number-key" :class="pressedKey === '0' ? 'number-key-pressed' : ''" @click="AppendDigit('0')"><text class="number-key-text">0</text></div>
+          <div class="number-key number-key-action" :class="pressedKey === 'backspace' ? 'number-key-pressed' : ''" @click="Backspace"><text class="number-key-small">退格</text></div>
         </div>
       </div>
     </div>
 
     <!-- 第 2 页：二维码登录 -->
-    <div class="screen qr-screen" v-else>
+    <div class="screen qr-screen" v-else-if="!loginInProgress">
       <div class="qr-card">
         <FlQrcode v-if="show_qr" :text="qr_value" :size="184" />
         <text v-else class="qr-placeholder">{{ qrLoading ? '二维码加载中…' : (qrError || '二维码暂不可用') }}</text>
@@ -99,7 +104,14 @@ export default {
       toast: '',
       pollToken: null,
       polling: false,
-      qrResponse: ''
+      qrResponse: '',
+      loginInProgress: false,
+      loginProgressText: '正在验证账号状态…',
+      unlockInFlight: false,
+      pollRequestInFlight: false,
+      pollGeneration: 0,
+      pressedKey: '',
+      pressToken: null
     }
   },
   methods: {
@@ -108,25 +120,46 @@ export default {
       this.$page.setTimeout(() => { this.toast = '' }, 3000)
     },
     onShow() {
+      if (this.loginInProgress && biliclient.accountInfo) {
+        this.loginInProgress = false
+        return
+      }
       this.status = '请输入凭证库密钥。'
     },
     onDestroy() {
       this.StopPolling()
+      if (this.pressToken !== null) {
+        this.$page.clearTimer(this.pressToken)
+        this.pressToken = null
+      }
     },
     PreviewDM() {
       $falcon.navTo('dmpage', { preview: true })
     },
     AppendDigit(digit) {
+      this.SetPressedKey(digit)
       if (this.vaultPassword.length >= 32) return
       this.vaultPassword += digit
     },
     Backspace() {
+      this.SetPressedKey('backspace')
       this.vaultPassword = this.vaultPassword.slice(0, -1)
     },
     ClearPassword() {
+      this.SetPressedKey('clear')
       this.vaultPassword = ''
     },
+    SetPressedKey(key) {
+      if (this.pressToken !== null) this.$page.clearTimer(this.pressToken)
+      this.pressedKey = key
+      this.pressToken = this.$page.setTimeout(() => {
+        this.pressedKey = ''
+        this.pressToken = null
+      }, 120)
+    },
     StopPolling() {
+      this.pollGeneration += 1
+      this.qrLoading = false
       if (this.pollToken !== null) {
         this.$page.clearTimer(this.pollToken)
         this.pollToken = null
@@ -144,6 +177,15 @@ export default {
       this.hint = '请使用手机哔哩哔哩扫描二维码'
     },
     async UnlockVault() {
+      if (this.unlockInFlight) return
+      this.unlockInFlight = true
+      try {
+        await this.UnlockVaultOnce()
+      } finally {
+        this.unlockInFlight = false
+      }
+    },
+    async UnlockVaultOnce() {
       if (this.vaultPassword.length < 8) {
         this.showToast('数字密钥至少需要 8 位')
         return
@@ -173,29 +215,37 @@ export default {
         }
 
         this.status = '正在解锁凭证库…'
+        this.loginInProgress = true
+        this.loginProgressText = '正在解锁加密凭证并验证账号…'
         const result = await biliclient.login(false, this.vaultPassword)
         if (result && result.success) {
           this.vaultPassword = ''
-          $falcon.navTo('dmlist')
+          $falcon.navTo('home')
           return
         }
+        this.loginInProgress = false
         this.status = '凭证库中没有可用账号，请重新登录。'
         await this.GetQR()
       } catch (error) {
+        this.loginInProgress = false
         this.status = '解锁失败，请检查密钥是否正确。'
         this.showToast(error && error.message ? error.message : String(error))
       }
     },
     async GetQR() {
+      if (this.qrLoading) return
       this.StopPolling()
+      const generation = this.pollGeneration
       this.currentStep = 'qr'
       this.show_retry = false
       this.show_qr = false
+      this.qrResponse = ''
       this.qrLoading = true
       this.qrError = ''
       this.status = '正在获取登录二维码…'
       try {
         const result = await biliclient.loginQR()
+        if (generation !== this.pollGeneration) return
         this.qr_value = result.url
         this.show_qr = true
         this.qrLoading = false
@@ -204,6 +254,7 @@ export default {
         this.pollToken = this.$page.setInterval(() => this.PollQR(), POLL_MS)
         this.status = '等待扫码…'
       } catch (error) {
+        if (generation !== this.pollGeneration) return
         this.qrLoading = false
         const message = error && error.message ? error.message : String(error)
         this.qrError = message
@@ -213,21 +264,28 @@ export default {
       }
     },
     async PollQR() {
-      if (!this.polling) return
+      if (!this.polling || this.pollRequestInFlight) return
+      this.pollRequestInFlight = true
+      const generation = this.pollGeneration
       try {
         const result = await biliclient.login(true, this.vaultPassword)
+        if (generation !== this.pollGeneration || !this.polling) return
         if (result.responsePreview) {
           this.qrResponse = result.responsePreview
-          this.StopPolling()
         }
         if (result.success) {
           this.StopPolling()
           this.vaultPassword = ''
-          this.status = '扫码登录成功，响应内容已显示。'
+          this.loginInProgress = true
+          this.loginProgressText = '扫码已确认，正在进入主页…'
+          this.status = '扫码登录成功。'
+          $falcon.navTo('home')
         } else {
           this.hint = result.message || '等待扫码…'
           if (result.responsePreview) {
+            this.StopPolling()
             this.status = result.message || '扫码已确认，接口响应内容已显示。'
+            this.show_retry = true
           }
           if (result.code === 86038) {
             this.StopPolling()
@@ -236,10 +294,14 @@ export default {
           }
         }
       } catch (error) {
-        this.StopPolling()
-        this.status = '登录或加密保存失败，请检查后重试。'
-        this.show_retry = true
-        this.showToast(error && error.message ? error.message : String(error))
+        if (generation === this.pollGeneration) {
+          this.StopPolling()
+          this.status = '登录或加密保存失败，请检查后重试。'
+          this.show_retry = true
+          this.showToast(error && error.message ? error.message : String(error))
+        }
+      } finally {
+        this.pollRequestInFlight = false
       }
     }
   }
@@ -248,12 +310,37 @@ export default {
 
 <style lang="less">
 @import '../../styles/hyper.less';
+@import '../../styles/material.less';
 
 .page {
+  font-family: "HarmonyOS Sans";
+  background-color: #000000;
   width: 100%;
   height: 100%;
   padding: 0;
   justify-content: center;
+}
+
+.login-progress {
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.progress-title {
+  font-size: 22px;
+  font-weight: bold;
+  color: #ffffff;
+  text-align: center;
+}
+
+.progress-description {
+  margin-top: 12px;
+  font-size: 14px;
+  color: #dddddd;
+  text-align: center;
 }
 
 .screen {
@@ -350,27 +437,27 @@ export default {
 }
 
 .keypad {
-  width: 49%;
+  width: 51%;
   height: 100%;
   flex-direction: column;
   justify-content: center;
-  padding-left: 8px;
+  padding-left: 10px;
 }
 
 .key-row {
   width: 100%;
-  height: 37px;
-  margin-top: 3px;
+  height: 42px;
+  margin-top: 4px;
   flex-direction: row;
   justify-content: space-between;
 }
 
 .number-key {
   width: 32%;
-  height: 34px;
+  height: 38px;
   align-items: center;
   justify-content: center;
-  border-radius: 6px;
+  border-radius: 8px;
   background-color: #34343b;
 }
 
@@ -378,8 +465,12 @@ export default {
   background-color: #50505a;
 }
 
+.number-key-pressed {
+  background-color: #ff7da8;
+}
+
 .number-key-text {
-  font-size: 19px;
+  font-size: 20px;
   color: #ffffff;
 }
 
@@ -482,4 +573,17 @@ export default {
 .toast-text {
   font-size: 13px;
 }
+
+/* HyperFile index visual language with HyperBili's pink accent. */
+.screen { font-family: "HarmonyOS Sans"; }
+.key-info { padding: 14px; border-radius: 24px; background-color: #171717; }
+.keypad { padding: 10px 12px; border-radius: 24px; background-color: #171717; }
+.key-row { height: 48px; margin-top: 4px; }
+.number-key { height: 44px; border-radius: 14px; background-color: #303030; }
+.number-key-action { background-color: #222222; }
+.number-key-pressed { background-color: #ff7da8; }
+.primary-button { background-color: #ff7da8; border-radius: 22px; }
+.preview-button { background-color: #303030; border-radius: 22px; }
+.qr-card { border-radius: 22px; }
+.response-panel { background-color: #171717; border-radius: 18px; }
 </style>

@@ -4,6 +4,21 @@
  */
 
 export const BilibiliClientUserMethods = {
+  async getUserInfoByUID(uid) {
+    const response = await this.getRequestWbi(
+      'https://api.bilibili.com/x/space/wbi/acc/info',
+      { mid: String(uid) }
+    );
+    return response.data.data;
+  },
+
+  async getUserStatByUID(uid) {
+    const response = await this.getRequest(
+      'https://api.bilibili.com/x/relation/stat?vmid=' + encodeURIComponent(String(uid))
+    );
+    return response.data.data;
+  },
+
   // 批量获取用户名片信息（返回以 uid 为键的映射）
   async getMultiUserInfoByUID(uids) {
     const url = 'https://api.bilibili.com/x/polymer/pc-electron/v1/user/cards';

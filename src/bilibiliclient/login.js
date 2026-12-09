@@ -74,11 +74,22 @@ export const BilibiliClientLoginMethods = {
   // 更新账号信息（返回是否登录有效）
   async updateAccountInfo() {
     const accountInfoResponse = await this.getRequest('https://api.bilibili.com/x/web-interface/nav');
-
-    if (!accountInfoResponse || !accountInfoResponse.data || !accountInfoResponse.data.data ||
-        !accountInfoResponse.data.data.isLogin) {
+    const payload = accountInfoResponse && accountInfoResponse.data;
+    if (!payload || typeof payload !== 'object') {
+      const error = new Error('账号验证接口返回内容无效');
+      error.kind = 'response';
+      throw error;
+    }
+    if (payload.code === -101 ||
+        (payload.code === 0 && payload.data && payload.data.isLogin === false)) {
       logger.log('updateAccountInfo: 登录态无效');
+      this.accountInfo = null;
       return false;
+    }
+    if (payload.code !== 0 || !payload.data || typeof payload.data.isLogin !== 'boolean') {
+      const error = new Error('账号验证接口返回异常');
+      error.kind = 'response';
+      throw error;
     }
 
     this.accountInfo = accountInfoResponse.data.data;
@@ -97,9 +108,7 @@ export const BilibiliClientLoginMethods = {
   // 获取二维码信息
   async loginQR() {
     logger.log('请求登录二维码');
-    // QR generation must preserve transport errors and HTTP/API diagnostics.
-    // getRequest() intentionally converts failures to undefined for legacy callers,
-    // which made this page report only a generic "获取二维码失败".
+    // QR generation preserves transport errors and HTTP/API diagnostics.
     let response;
     try {
       response = await http.getJson(
@@ -149,11 +158,25 @@ export const BilibiliClientLoginMethods = {
       this.dedeUserID__ckMd5 = accountData.dedeUserID__ckMd5 || null;
       this.sid = accountData.sid;
       logger.log('使用存储的账号数据登录');
-      const valid = await this.updateAccountInfo();
-      if (!valid) {
-        return { success: false, message: '登录已失效，请重新扫码' };
+      this.accountInfo = null;
+      let valid;
+      try {
+        valid = await this.updateAccountInfo();
+      } catch (error) {
+        if (!error || error.kind !== 'transport') throw error;
+        logger.log('网络不可用；使用本地加密凭证进入离线模式');
+        return { success: true, offline: true, message: '本地凭证已解锁，网络验证暂不可用' };
       }
-      await this.updateBUVID();
+      if (!valid) {
+        return { success: false, authInvalid: true, message: '登录已失效，请重新扫码' };
+      }
+      try {
+        await this.updateBUVID();
+      } catch (error) {
+        if (!error || error.kind !== 'transport') throw error;
+        logger.log('BUVID 更新网络不可用；保留已验证的本地凭证');
+        return { success: true, offline: true, message: '本地凭证有效，网络暂不可用' };
+      }
       return { success: true, message: '登录成功' };
     }
 
