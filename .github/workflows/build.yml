@@ -186,7 +186,7 @@ jobs:
           APP_ID="$(node -p "require('./package.json').appid")"
           APP_VERSION="$(node -p "require('./package.json').version")"
           export AMR_NAME AMR_SIZE AMR_SHA256 APP_ID APP_VERSION TAG CHANNEL
-          node -e 'const fs=require("fs"); const data={schemaVersion:1,id:"hyperbili-pen",name:"HyperBili-Pen",description:"哔哩哔哩词典笔客户端",appid:process.env.APP_ID,version:process.env.APP_VERSION,tag:process.env.TAG,channel:process.env.CHANNEL,platform:"youdao-x5",arch:"armv7hf",package:process.env.AMR_NAME,sha256:process.env.AMR_SHA256,size:Number(process.env.AMR_SIZE)}; fs.writeFileSync("release/release-manifest.json",JSON.stringify(data,null,2)+"\\n")'
+          node -e 'const fs=require("fs"); const data={schemaVersion:1,id:"hyperbili-pen",name:"HyperBili-Pen",description:"哔哩哔哩词典笔客户端",appid:process.env.APP_ID,version:process.env.APP_VERSION,tag:process.env.TAG,channel:process.env.CHANNEL,platform:"youdao-x5",arch:"armv7hf",package:process.env.AMR_NAME,sha256:process.env.AMR_SHA256,size:Number(process.env.AMR_SIZE)}; fs.writeFileSync("release/release-manifest.json",JSON.stringify(data,null,2))'
           (cd release && sha256sum "$AMR_NAME" > SHA256SUMS)
 
       - name: Publish release with AMR asset and metadata
