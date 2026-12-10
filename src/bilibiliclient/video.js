@@ -31,6 +31,18 @@ export const BilibiliClientVideoMethods = {
     return readVideoApiData(await this.getRequest(url), '视频详情');
   },
 
+  async getVideoComments(aid, page = 1, pageSize = 20) {
+    const url = 'https://api.bilibili.com/x/v2/reply?type=1&oid=' +
+      encodeURIComponent(String(aid)) + '&pn=' +
+      encodeURIComponent(String(page)) + '&ps=' +
+      encodeURIComponent(String(pageSize)) + '&sort=2';
+    const data = readVideoApiData(await this.getRequest(url), '视频评论');
+    return {
+      replies: Array.isArray(data.replies) ? data.replies : [],
+      page: data.page || null
+    };
+  },
+
   async isVideoLikedByBVID(bvid) {
     const url = 'https://api.bilibili.com/x/web-interface/archive/has/like?bvid=' +
       encodeURIComponent(String(bvid));
