@@ -6,6 +6,7 @@ on:
       - master
       - "ui/**"
       - "debug/**"
+      - "feature/video-detail-page"
     tags:
       - "v*"
       - "dev"
@@ -114,7 +115,7 @@ jobs:
 
   release:
     name: Publish GitHub Release
-    if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/tags/dev' || github.event_name == 'workflow_dispatch'
+    if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/tags/dev' || github.ref == 'refs/heads/feature/video-detail-page' || github.event_name == 'workflow_dispatch'
     needs: app-build
     runs-on: ubuntu-latest
     permissions:
@@ -141,6 +142,9 @@ jobs:
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             TAG="$INPUT_TAG"
             CHANNEL="$INPUT_CHANNEL"
+          elif [ "$GITHUB_REF" = "refs/heads/feature/video-detail-page" ]; then
+            TAG="dev"
+            CHANNEL="dev"
           else
             TAG="$REF_NAME"
             if [ "$TAG" = "dev" ]; then
