@@ -8,7 +8,7 @@ on:
       - "debug/**"
     tags:
       - "v*"
-      - "dev-*"
+      - "dev"
   pull_request:
     branches:
       - master
@@ -23,8 +23,9 @@ on:
         default: dev
         required: true
       release_tag:
-        description: "Release tag (dev-* for test, v* for stable)"
+        description: "Release tag (dev for the single rolling test release, v* for stable)"
         type: string
+        default: dev
         required: true
 
 permissions:
@@ -113,7 +114,7 @@ jobs:
 
   release:
     name: Publish GitHub Release
-    if: startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/dev-') || github.event_name == 'workflow_dispatch'
+    if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/tags/dev' || github.event_name == 'workflow_dispatch'
     needs: app-build
     runs-on: ubuntu-latest
     permissions:
@@ -142,7 +143,7 @@ jobs:
             CHANNEL="$INPUT_CHANNEL"
           else
             TAG="$REF_NAME"
-            if [[ "$TAG" == dev-* ]]; then
+            if [ "$TAG" = "dev" ]; then
               CHANNEL="dev"
             elif [[ "$TAG" == v* ]]; then
               CHANNEL="stable"
@@ -152,8 +153,8 @@ jobs:
             fi
           fi
 
-          if [ "$CHANNEL" = "dev" ] && [[ ! "$TAG" == dev-* ]]; then
-            echo "Test releases must use a dev-* tag." >&2
+          if [ "$CHANNEL" = "dev" ] && [ "$TAG" != "dev" ]; then
+            echo "The test channel uses exactly one rolling tag: dev." >&2
             exit 1
           fi
           if [ "$CHANNEL" = "stable" ] && [[ ! "$TAG" == v* ]]; then
@@ -197,10 +198,14 @@ jobs:
         run: |
           AMR_FILE="$(find release -maxdepth 1 -type f -name '*.amr' -print -quit)"
           TITLE="HyperBili-Pen $TAG"
+
           if [ "$PRERELEASE" = "true" ]; then
+            # Keep exactly one rolling test release: replace the previous release
+            # and its tag, then recreate the same tag at this build's commit.
+            gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
             gh release create "$TAG" "$AMR_FILE" release/release-manifest.json release/SHA256SUMS \
               --title "$TITLE" \
-              --notes "Automated test build from $GITHUB_SHA." \
+              --notes "Latest automated test build from $GITHUB_SHA. This release is replaced by the next dev build." \
               --prerelease \
               --target "$GITHUB_SHA"
           else
