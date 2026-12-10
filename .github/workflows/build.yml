@@ -6,10 +6,26 @@ on:
       - master
       - "ui/**"
       - "debug/**"
+    tags:
+      - "v*"
+      - "dev-*"
   pull_request:
     branches:
       - master
   workflow_dispatch:
+    inputs:
+      release_channel:
+        description: Release channel
+        type: choice
+        options:
+          - dev
+          - stable
+        default: dev
+        required: true
+      release_tag:
+        description: "Release tag (dev-* for test, v* for stable)"
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -19,6 +35,43 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  native-jsapi:
+    name: ARMv7 native JSAPI modules
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install ARM cross toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y binutils-arm-linux-gnueabihf make perl python3 python3-pip curl file
+          python3 -m pip install --break-system-packages ziglang==0.17.1
+
+      - name: Build native credential and fs JSAPI
+        run: |
+          bash native/build-credential-armv7.sh
+          bash native/build-fs-armv7.sh
+          bash native/build-http-armv7.sh
+          file libs/libjsapi_hypercredential.so libs/libjsapi_fs.so libs/libjsapi_hyperhttp.so
+          readelf -h libs/libjsapi_hypercredential.so | grep -E 'Class:|Machine:'
+          readelf -h libs/libjsapi_fs.so | grep -E 'Class:|Machine:'
+          readelf -h libs/libjsapi_hyperhttp.so | grep -E 'Class:|Machine:'
+          readelf --dyn-syms libs/libjsapi_hypercredential.so | grep -q 'custom_init_jsapis'
+          readelf --dyn-syms libs/libjsapi_fs.so | grep -q 'custom_init_jsapis'
+          readelf --dyn-syms libs/libjsapi_hyperhttp.so | grep -q 'custom_init_jsapis'
+
+      - name: Upload native JSAPI modules
+        uses: actions/upload-artifact@v4
+        with:
+          name: hyperbili-native-jsapi-armv7
+          path: |
+            libs/libjsapi_hypercredential.so
+            libs/libjsapi_fs.so
+            libs/libjsapi_hyperhttp.so
+          if-no-files-found: error
+          retention-days: 14
+
   app-build:
     needs: native-jsapi
     name: Falcon app package
@@ -58,39 +111,84 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  native-jsapi:
-    name: ARMv7 native JSAPI modules
+  release:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/dev-') || github.event_name == 'workflow_dispatch'
+    needs: app-build
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Install ARM cross toolchain
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y binutils-arm-linux-gnueabihf make perl python3 python3-pip curl file
-          python3 -m pip install --break-system-packages ziglang==0.17.1
-
-      - name: Build native credential and fs JSAPI
-        run: |
-          bash native/build-credential-armv7.sh
-          bash native/build-fs-armv7.sh
-          bash native/build-http-armv7.sh
-          file libs/libjsapi_hypercredential.so libs/libjsapi_fs.so libs/libjsapi_hyperhttp.so
-          readelf -h libs/libjsapi_hypercredential.so | grep -E 'Class:|Machine:'
-          readelf -h libs/libjsapi_fs.so | grep -E 'Class:|Machine:'
-          readelf -h libs/libjsapi_hyperhttp.so | grep -E 'Class:|Machine:'
-          readelf --dyn-syms libs/libjsapi_hypercredential.so | grep -q 'custom_init_jsapis'
-          readelf --dyn-syms libs/libjsapi_fs.so | grep -q 'custom_init_jsapis'
-          readelf --dyn-syms libs/libjsapi_hyperhttp.so | grep -q 'custom_init_jsapis'
-
-      - name: Upload native JSAPI modules
-        uses: actions/upload-artifact@v4
+      - name: Download AMR package
+        uses: actions/download-artifact@v4
         with:
-          name: hyperbili-native-jsapi-armv7
-          path: |
-            libs/libjsapi_hypercredential.so
-            libs/libjsapi_fs.so
-            libs/libjsapi_hyperhttp.so
-          if-no-files-found: error
-          retention-days: 14
+          name: hyperbili-pen-amr
+          path: release
+
+      - name: Validate release channel and tag
+        id: release-meta
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_CHANNEL: ${{ inputs.release_channel }}
+          INPUT_TAG: ${{ inputs.release_tag }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            TAG="$INPUT_TAG"
+            CHANNEL="$INPUT_CHANNEL"
+          else
+            TAG="$REF_NAME"
+            if [[ "$TAG" == dev-* ]]; then
+              CHANNEL="dev"
+            elif [[ "$TAG" == v* ]]; then
+              CHANNEL="stable"
+            else
+              echo "Unsupported release tag: $TAG" >&2
+              exit 1
+            fi
+          fi
+
+          if [ "$CHANNEL" = "dev" ] && [[ ! "$TAG" == dev-* ]]; then
+            echo "Test releases must use a dev-* tag." >&2
+            exit 1
+          fi
+          if [ "$CHANNEL" = "stable" ] && [[ ! "$TAG" == v* ]]; then
+            echo "Stable releases must use a v* tag." >&2
+            exit 1
+          fi
+
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "channel=$CHANNEL" >> "$GITHUB_OUTPUT"
+          if [ "$CHANNEL" = "dev" ]; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish release with AMR asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release-meta.outputs.tag }}
+          CHANNEL: ${{ steps.release-meta.outputs.channel }}
+          PRERELEASE: ${{ steps.release-meta.outputs.prerelease }}
+        run: |
+          AMR_FILE="$(find release -maxdepth 1 -type f -name '*.amr' -print -quit)"
+          if [ -z "$AMR_FILE" ]; then
+            echo "No AMR package found in build artifact." >&2
+            exit 1
+          fi
+
+          TITLE="HyperBili-Pen $TAG"
+          if [ "$PRERELEASE" = "true" ]; then
+            gh release create "$TAG" "$AMR_FILE" \
+              --title "$TITLE" \
+              --notes "Automated test build from $GITHUB_SHA." \
+              --prerelease \
+              --target "$GITHUB_SHA"
+          else
+            gh release create "$TAG" "$AMR_FILE" \
+              --title "$TITLE" \
+              --generate-notes \
+              --target "$GITHUB_SHA"
+          fi
