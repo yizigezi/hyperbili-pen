@@ -16,7 +16,7 @@
             <div class="local-status" v-else-if="recommendationsLoaded && videos.length === 0"><text class="empty-text">暂时没有推荐视频</text></div>
             <div class="video-grid" v-else>
               <div class="video-row" v-for="(row, rowIndex) in videoRows" :key="rowIndex">
-                <div class="video-card" v-for="video in row" :key="video.bvid" @click="OpenVideoActions(video)">
+                <div class="video-card" v-for="video in row" :key="video.bvid" @click="OpenVideoDetail(video)">
                   <div class="video-cover-wrap">
                     <image class="video-cover" :src="VideoCover(video)" />
                     <div class="video-duration"><text class="video-duration-text">{{ VideoDuration(video) }}</text></div>
@@ -125,6 +125,10 @@ export default {
     if (!this.recommendationsLoaded) this.LoadRecommendations()
   },
   methods: {
+    OpenVideoDetail(video) {
+      if (!video || !video.bvid) return
+      $falcon.navTo('videodetail', { bvid: String(video.bvid) })
+    },
     async LoadAccountInfo() {
       try {
         const valid = await biliclient.updateAccountInfo()
