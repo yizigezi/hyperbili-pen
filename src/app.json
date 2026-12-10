@@ -2,6 +2,7 @@
   "pages": {
     "index": "pages/login/index.vue",
     "home": "pages/home/index.vue",
-    "dmpage": "pages/dmpage/index.vue"
+    "dmpage": "pages/dmpage/index.vue",
+    "videodetail": "pages/video-detail/index.vue"
   }
 }
