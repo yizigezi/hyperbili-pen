@@ -82,14 +82,18 @@ The native filesystem calls themselves are synchronous, so the logger defers the
 `libs/libjsapi_hyperhttp.so` registers the asynchronous QuickJS module `hyperHttp`.
 It runs the system `curl` executable from native C using `fork/execvp` and an
 argument vector; it does not invoke a shell or use the firmware `execShell` bridge.
-The worker thread captures the raw `curl -i` response and does not enable redirect
-following. Requests have a 10-second connection timeout, a 25-second total timeout,
-and a 2 MiB response cap. The device image must provide a `curl` executable in PATH.
+The native transport uses a bounded queue of eight outstanding tasks and two worker
+threads, so independent requests can progress concurrently without creating an
+unbounded number of curl processes. Completed tasks that the JS caller abandoned
+are reclaimed after 120 seconds. Requests have a 10-second connection timeout, a
+25-second total timeout, and a 2 MiB response cap. Redirects are followed (up to
+10 hops), with response headers captured per hop. The device image must provide
+a `curl` executable in PATH.
 
 JavaScript API:
 - `submit(url, method, headerLines[], body?)` returns a task ID.
 - `poll(taskId)` returns null while pending, then `{ ok, error, raw? }`.
 
-Cross-domain QR login explicitly uses this module so it can inspect the original
-3xx response and separate Set-Cookie headers. This is an asynchronous native worker;
-QuickJS polls task completion rather than waiting for the child process inline.
+Cross-domain QR login explicitly uses this module so it can inspect redirect
+responses and separate Set-Cookie headers. QuickJS polls task completion rather
+than waiting for the child process inline.
