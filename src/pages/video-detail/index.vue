@@ -25,7 +25,7 @@
 
       <scroller class="detail-scroll" scroll-y="true" show-scrollbar="false" v-if="!showComments">
         <text class="description">{{ detail && detail.desc ? detail.desc : '暂无简介' }}</text>
-        <text class="section-title">选集 <text class="section-subtitle">{{ pages.length }} P</text></text>
+        <div class="section-heading-row"><text class="section-title">选集</text><text class="section-subtitle">{{ pages.length }} P</text></div>
         <div class="parts-list">
           <div v-for="(part, index) in pages" :key="part.cid || index"
             :class="selectedPage === index ? 'part-card part-card-active' : 'part-card'"
@@ -202,8 +202,9 @@ export default {
 .stats-text { color: #b7b7b7; font-size: 10px; margin-right: 12px; }
 .detail-scroll { width: 0; flex: 1; min-height: 0; }
 .description { color: #c8c8c8; font-size: 11px; max-height: 46px; margin: 5px 0 8px; text-overflow: ellipsis; }
-.section-title { color: #ffffff; font-size: 13px; font-weight: bold; margin: 4px 0 8px; }
-.section-subtitle { color: #888888; font-size: 10px; }
+.section-heading-row { width: 100%; flex-direction: row; align-items: baseline; margin: 4px 0 8px; }
+.section-title { color: #ffffff; font-size: 13px; font-weight: bold; }
+.section-subtitle { color: #888888; font-size: 10px; margin-left: 6px; }
 .parts-list { width: 100%; flex-direction: row; flex-wrap: wrap; }
 .part-card { width: 112px; height: 54px; flex-shrink: 0; margin: 0 8px 7px 0; padding: 7px; border-radius: 8px; background-color: #1d1f23; flex-direction: column; }
 .part-card-active { background-color: #2d4057; border: 1px solid #76aaff; }
