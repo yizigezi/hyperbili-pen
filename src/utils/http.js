@@ -130,7 +130,7 @@ async function requestViaNative({ url, method, headers, body }) {
       let result;
       try { result = api.poll(id); } catch (error) { reject(error); return; }
       if (result === null) {
-        if (Date.now() - started > 35000) { reject(new Error('原生 HTTP 请求等待超时')); return; }
+        if (Date.now() - started > 120000) { reject(new Error('原生 HTTP 请求等待超时')); return; }
         setTimeout(poll, 30);
         return;
       }
