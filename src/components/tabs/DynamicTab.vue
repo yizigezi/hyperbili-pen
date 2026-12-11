@@ -9,18 +9,16 @@
           <div class="pill-btn" @click="LoadDynamics"><text class="pill-text">重试</text></div>
         </div>
         <div class="local-status" v-else-if="items.length === 0"><text class="empty-text">暂时没有可显示的动态</text></div>
-        <div class="dynamic-list" v-else>
-          <div class="dynamic-card" v-for="(item, index) in items" :key="item.id_str || item.id || index">
-            <div class="author-row">
-              <image class="author-face" :src="AuthorFace(item)" />
-              <div class="author-info"><text class="author-name">{{ AuthorName(item) }}</text><text class="author-action">{{ AuthorAction(item) }}</text></div>
-              <text class="publish-time">{{ PublishTime(item) }}</text>
-            </div>
-            <text class="dynamic-text" v-if="DynamicText(item)">{{ DynamicText(item) }}</text>
-            <image class="dynamic-image" v-if="DynamicImage(item)" :src="DynamicImage(item)" />
+        <div class="dynamic-card" v-else v-for="(item, index) in items" :key="item.id_str || item.id || index">
+          <div class="author-row">
+            <image class="author-face" :src="AuthorFace(item)" />
+            <div class="author-info"><text class="author-name">{{ AuthorName(item) }}</text><text class="author-action">{{ AuthorAction(item) }}</text></div>
+            <text class="publish-time">{{ PublishTime(item) }}</text>
           </div>
-          <div class="list-footer"><text class="footer-text" v-if="loading">正在更新…</text><text class="footer-text" v-else-if="error">{{ error }}</text></div>
+          <text class="dynamic-text" v-if="DynamicText(item)">{{ DynamicText(item) }}</text>
+          <image class="dynamic-image" v-if="DynamicImage(item)" :src="DynamicImage(item)" />
         </div>
+        <div class="list-footer" v-if="items.length"><text class="footer-text" v-if="loading">正在更新…</text><text class="footer-text" v-else-if="error">{{ error }}</text></div>
       </scroller>
       <div class="dynamic-refresh" @click="LoadDynamics"><text class="dynamic-refresh-label">{{ loading ? '加载中…' : '刷新' }}</text></div>
     </div>
@@ -123,7 +121,6 @@ export default {
 .dynamic-tab { width: 100%; flex: 1; min-height: 0; flex-direction: column; font-family: "HarmonyOS Sans"; background-color: #000000; }
 .dynamic-body { flex: 1; width: 100%; padding: 8px 14px; min-height: 0; flex-direction: column; }
 .dynamic-scroll { width: 0; flex: 1; min-height: 0; }
-.dynamic-list { width: auto; height: 100%; min-height: 100%; flex-shrink: 0; flex-direction: row; align-items: stretch; }
 .dynamic-card { width: 300px; height: 172px; flex-shrink: 0; margin-right: 10px; padding: 10px; border-radius: 20px; background-color: #171717; flex-direction: column; }
 .author-row { width: 100%; flex-direction: row; align-items: center; }
 .author-face { width: 42px; height: 42px; border-radius: 21px; }
