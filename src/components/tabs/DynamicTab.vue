@@ -2,24 +2,26 @@
   <div class="dynamic-tab">
 
     <div class="page-body dynamic-body">
-      <scroller class="dynamic-scroll" :style="{flexDirection: 'row'}" scroll-direction="horizontal" show-scrollbar="false">
-        <div class="local-status" v-if="loading && items.length === 0"><text class="empty-text">正在加载关注动态…</text></div>
-        <div class="local-status" v-else-if="error && items.length === 0">
-          <text class="error-text">{{ error }}</text>
-          <div class="pill-btn" @click="LoadDynamics"><text class="pill-text">重试</text></div>
-        </div>
-        <div class="local-status" v-else-if="items.length === 0"><text class="empty-text">暂时没有可显示的动态</text></div>
-        <div class="dynamic-card" v-for="(item, index) in items" :key="item.id_str || item.id || index">
-          <div class="author-row">
-            <image class="author-face" :src="AuthorFace(item)" />
-            <div class="author-info"><text class="author-name">{{ AuthorName(item) }}</text><text class="author-action">{{ AuthorAction(item) }}</text></div>
-            <text class="publish-time">{{ PublishTime(item) }}</text>
+      <div class="local-status" v-if="loading && items.length === 0"><text class="empty-text">正在加载关注动态…</text></div>
+      <div class="local-status" v-else-if="error && items.length === 0">
+        <text class="error-text">{{ error }}</text>
+        <div class="dynamic-retry" @click="LoadDynamics"><text class="dynamic-retry-label">重试</text></div>
+      </div>
+      <div class="local-status" v-else-if="items.length === 0"><text class="empty-text">暂时没有可显示的动态</text></div>
+      <div class="dynamic-content" v-else>
+        <scroller class="dynamic-scroll" :style="{flexDirection: 'row'}" scroll-direction="horizontal" show-scrollbar="false">
+          <div class="dynamic-card" v-for="(item, index) in items" :key="item.id_str || item.id || index">
+            <div class="author-row">
+              <image class="author-face" :src="AuthorFace(item)" />
+              <div class="author-info"><text class="author-name">{{ AuthorName(item) }}</text><text class="author-action">{{ AuthorAction(item) }}</text></div>
+              <text class="publish-time">{{ PublishTime(item) }}</text>
+            </div>
+            <text class="dynamic-text" v-if="DynamicText(item)">{{ DynamicText(item) }}</text>
+            <image class="dynamic-image" v-if="DynamicImage(item)" :src="DynamicImage(item)" />
           </div>
-          <text class="dynamic-text" v-if="DynamicText(item)">{{ DynamicText(item) }}</text>
-          <image class="dynamic-image" v-if="DynamicImage(item)" :src="DynamicImage(item)" />
-        </div>
-        <div class="list-footer" v-if="items.length"><text class="footer-text" v-if="loading">正在更新…</text><text class="footer-text" v-else-if="error">{{ error }}</text></div>
-      </scroller>
+          <div class="list-footer" v-if="items.length"><text class="footer-text" v-if="loading">正在更新…</text><text class="footer-text" v-else-if="error">{{ error }}</text></div>
+        </scroller>
+      </div>
       <div class="dynamic-refresh" @click="LoadDynamics"><text class="dynamic-refresh-label">{{ loading ? '加载中…' : '刷新' }}</text></div>
     </div>
   </div>
@@ -120,7 +122,10 @@ export default {
 @import '../../styles/material.less';
 .dynamic-tab { width: 100%; flex: 1; min-height: 0; flex-direction: column; font-family: "HarmonyOS Sans"; background-color: #000000; }
 .dynamic-body { flex: 1; width: 100%; padding: 8px 14px; min-height: 0; flex-direction: column; }
+.dynamic-content { width: 100%; flex: 1; min-height: 0; flex-direction: row; }
 .dynamic-scroll { width: 0; flex: 1; min-height: 0; }
+.dynamic-retry { margin-top: 8px; padding: 7px 16px; border-radius: 16px; background-color: #29202a; }
+.dynamic-retry-label { color: #ff7da8; font-size: 13px; }
 .dynamic-card { width: 300px; height: 172px; flex-shrink: 0; margin-right: 10px; padding: 10px; border-radius: 20px; background-color: #171717; flex-direction: column; }
 .author-row { width: 100%; flex-direction: row; align-items: center; }
 .author-face { width: 42px; height: 42px; border-radius: 21px; }
