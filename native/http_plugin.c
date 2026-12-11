@@ -9,9 +9,12 @@
 #include <sys/wait.h>
 #include <fcntl.h>
 #include <errno.h>
+#include <time.h>
 
 extern void registerCModuleLoader(const char*, JSModuleDef* (*)(JSContext*, const char*));
-#define TASK_LIMIT 4
+#define TASK_LIMIT 8
+#define WORKER_COUNT 2
+#define TASK_REAP_SECONDS 120
 #define OUTPUT_LIMIT (2 * 1024 * 1024)
 typedef struct task {
   uint64_t id;
@@ -19,12 +22,14 @@ typedef struct task {
   size_t header_count;
   char *output;
   int done, ok;
+  time_t completed_at;
   char error[160];
   struct task *all_next, *queue_next;
 } task;
 static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t ready = PTHREAD_COND_INITIALIZER;
-static pthread_t worker;
+static pthread_t workers[WORKER_COUNT];
+static unsigned workers_started;
 static task *queue_head, *queue_tail, *all_tasks;
 static unsigned outstanding;
 static uint64_t next_id = 1;
@@ -169,14 +174,43 @@ static void *worker_main(void *unused) {
     t=queue_head;queue_head=t->queue_next;if(!queue_head)queue_tail=NULL;
     pthread_mutex_unlock(&mutex);
     perform(t);
-    pthread_mutex_lock(&mutex);t->done=1;pthread_mutex_unlock(&mutex);
+    pthread_mutex_lock(&mutex);t->done=1;t->completed_at=time(NULL);pthread_mutex_unlock(&mutex);
   }
   return NULL;
 }
 static int ensure_worker(void) {
-  int rc=0;pthread_mutex_lock(&mutex);
-  if(!started){stopping=0;rc=pthread_create(&worker,NULL,worker_main,NULL);if(!rc)started=1;}
-  pthread_mutex_unlock(&mutex);return rc;
+  int rc=0;
+  pthread_mutex_lock(&mutex);
+  if(!started){
+    stopping=0;
+    workers_started=0;
+    while(workers_started<WORKER_COUNT){
+      rc=pthread_create(&workers[workers_started],NULL,worker_main,NULL);
+      if(rc)break;
+      workers_started++;
+    }
+    if(workers_started==WORKER_COUNT)started=1;
+    else{
+      stopping=1;
+      pthread_cond_broadcast(&ready);
+      pthread_mutex_unlock(&mutex);
+      while(workers_started) pthread_join(workers[--workers_started],NULL);
+      pthread_mutex_lock(&mutex);
+      stopping=0;
+    }
+  }
+  pthread_mutex_unlock(&mutex);
+  return rc;
+}
+static void reap_expired_locked(time_t now) {
+  task **p=&all_tasks,*t;
+  while((t=*p)!=NULL){
+    if(t->done && t->completed_at && now-t->completed_at>=TASK_REAP_SECONDS){
+      *p=t->all_next;
+      if(outstanding)outstanding--;
+      free_task(t);
+    }else p=&t->all_next;
+  }
 }
 static JSValue js_submit(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
   task *t; const char *url,*method,*body=NULL; JSValue item; uint32_t n=0,i;
@@ -197,6 +231,7 @@ static JSValue js_submit(JSContext *ctx, JSValueConst this_val, int argc, JSValu
   if(!t->url||!t->method||(body&&!t->body)){free_task(t);return JS_ThrowOutOfMemory(ctx);}
   if(ensure_worker()){free_task(t);return JS_ThrowInternalError(ctx,"HTTP worker unavailable");}
   pthread_mutex_lock(&mutex);
+  reap_expired_locked(time(NULL));
   if(outstanding>=TASK_LIMIT||stopping){pthread_mutex_unlock(&mutex);free_task(t);return JS_ThrowInternalError(ctx,"HTTP queue full");}
   t->id=next_id++;if(!next_id)next_id=1;t->all_next=all_tasks;all_tasks=t;outstanding++;
   if(queue_tail)queue_tail->queue_next=t;else queue_head=t;queue_tail=t;
@@ -227,8 +262,11 @@ static JSModuleDef *module_load(JSContext *ctx,const char *name) {
 }
 __attribute__((visibility("default"))) void custom_init_jsapis(void){registerCModuleLoader("hyperHttp",module_load);}
 __attribute__((destructor)) static void shutdown_worker(void) {
-  task *t,*next;pthread_mutex_lock(&mutex);if(!started){pthread_mutex_unlock(&mutex);return;}
-  stopping=1;pthread_cond_broadcast(&ready);pthread_mutex_unlock(&mutex);pthread_join(worker,NULL);
-  pthread_mutex_lock(&mutex);t=all_tasks;all_tasks=NULL;queue_head=queue_tail=NULL;outstanding=0;started=0;stopping=0;pthread_mutex_unlock(&mutex);
+  task *t,*next;unsigned i;
+  pthread_mutex_lock(&mutex);
+  if(!started){pthread_mutex_unlock(&mutex);return;}
+  stopping=1;pthread_cond_broadcast(&ready);pthread_mutex_unlock(&mutex);
+  for(i=0;i<workers_started;i++)pthread_join(workers[i],NULL);
+  pthread_mutex_lock(&mutex);t=all_tasks;all_tasks=NULL;queue_head=queue_tail=NULL;outstanding=0;started=0;stopping=0;workers_started=0;pthread_mutex_unlock(&mutex);
   while(t){next=t->all_next;free_task(t);t=next;}
 }
