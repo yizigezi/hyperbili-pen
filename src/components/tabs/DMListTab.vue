@@ -75,8 +75,9 @@ export default {
         }
       } catch (e) {
         this.showToast('加载失败：' + (e && e.message ? e.message : e))
+      } finally {
+        this.loading = false
       }
-      this.loading = false
     },
     GoDMPage(targetId) {
       const card = this.session_cards[`${targetId}`] || {}
