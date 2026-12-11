@@ -9,7 +9,7 @@
           <div class="pill-btn" @click="LoadDynamics"><text class="pill-text">重试</text></div>
         </div>
         <div class="local-status" v-else-if="items.length === 0"><text class="empty-text">暂时没有可显示的动态</text></div>
-        <div class="dynamic-card" v-else v-for="(item, index) in items" :key="item.id_str || item.id || index">
+        <div class="dynamic-card" v-for="(item, index) in items" :key="item.id_str || item.id || index">
           <div class="author-row">
             <image class="author-face" :src="AuthorFace(item)" />
             <div class="author-info"><text class="author-name">{{ AuthorName(item) }}</text><text class="author-action">{{ AuthorAction(item) }}</text></div>
