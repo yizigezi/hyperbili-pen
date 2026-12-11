@@ -88,14 +88,27 @@ export default {
   },
   methods: {
     onLoad(options) {
+      this.applyOptions(options)
+      this.ensureDetailLoaded()
+    },
+    onShow() {
+      this.applyOptions()
+      this.ensureDetailLoaded()
+    },
+    applyOptions(options) {
       const opts = options || (this.$page && this.$page.options) || {}
-      this.bvid = String(opts.bvid || '')
-      this.initialTitle = String(opts.title || '')
-      if (this.bvid) this.LoadDetail()
-      else this.error = '缺少视频编号'
+      if (opts.bvid) this.bvid = String(opts.bvid)
+      if (opts.title) this.initialTitle = String(opts.title)
+    },
+    ensureDetailLoaded() {
+      if (!this.bvid) {
+        this.error = '缺少视频编号'
+        return
+      }
+      if (!this.detail && !this.loading) this.LoadDetail()
     },
     async LoadDetail() {
-      if (this.loading) return
+      if (this.loading || !this.bvid) return
       this.loading = true
       this.error = ''
       try {
@@ -200,7 +213,7 @@ export default {
 .creator-time { color: #8d8d8d; font-size: 10px; margin-top: 2px; }
 .stats-row { width: 100%; height: 24px; flex-shrink: 0; flex-direction: row; align-items: center; }
 .stats-text { color: #b7b7b7; font-size: 10px; margin-right: 12px; }
-.detail-scroll { width: 0; flex: 1; min-height: 0; }
+.detail-scroll { width: 0; flex: 1; min-height: 0; flex-direction: column; }
 .description { color: #c8c8c8; font-size: 11px; max-height: 46px; margin: 5px 0 8px; text-overflow: ellipsis; }
 .section-heading-row { width: 100%; flex-direction: row; align-items: baseline; margin: 4px 0 8px; }
 .section-title { color: #ffffff; font-size: 13px; font-weight: bold; }
