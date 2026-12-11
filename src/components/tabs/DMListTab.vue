@@ -32,7 +32,7 @@ export default {
     return {
       sessions: [],
       session_cards: {},
-      loading: true,
+      loading: false,
       error: '',
       toast: ''
     }
