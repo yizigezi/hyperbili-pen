@@ -57,8 +57,8 @@
       <div class="action-item" @click="ToggleFavorite">
         <text class="action-label">收藏</text>
       </div>
-      <div class="action-item" @click="ShareVideo">
-        <text class="action-label">分享</text>
+      <div class="action-item" @click="OpenComments">
+        <text class="action-label">评论</text>
       </div>
       <div class="action-item" @click="ShowMore">
         <text class="action-label">更多</text>
@@ -141,8 +141,8 @@ export default {
     ToggleFavorite() {
       this.showToast('收藏操作将在详情页功能完善阶段接入')
     },
-    ShareVideo() {
-      this.showToast('分享功能后续接入')
+    OpenComments() {
+      this.showToast('评论页面后续接入')
     },
     ShowMore() {
       this.showToast('更多操作后续接入')
