@@ -58,6 +58,7 @@
         <text class="action-label">收藏</text>
       </div>
       <div class="action-item" @click="OpenComments">
+        <image class="action-icon" src="/assets/icons/comment.png" />
         <text class="action-label">评论</text>
       </div>
       <div class="action-item" @click="ShowMore">
@@ -356,6 +357,7 @@ export default {
   align-items: center;
   justify-content: center;
 }
+.action-icon { width: 20px; height: 20px; margin-bottom: 2px; }
 .action-label { color: #dce4f0; font-size: 11px; }
 .detail-toast {
   position: absolute;
