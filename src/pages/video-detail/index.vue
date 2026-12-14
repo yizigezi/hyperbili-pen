@@ -1,7 +1,7 @@
 <template>
   <div class="video-detail-page">
     <div class="detail-back" @click="$page.finish()">
-      <text class="back-label">返回</text>
+      <image class="back-icon" src="/assets/icons/back.png" />
     </div>
 
     <div class="detail-content">
@@ -52,9 +52,11 @@
 
     <div class="detail-actions">
       <div class="action-primary" @click="PlaySelected">
+        <image class="action-primary-icon" src="/assets/icons/play.png" />
         <text class="action-primary-label">播放</text>
       </div>
       <div class="action-item" @click="ToggleFavorite">
+        <image class="action-icon" src="/assets/icons/favorite.png" />
         <text class="action-label">收藏</text>
       </div>
       <div class="action-item" @click="OpenComments">
@@ -62,6 +64,7 @@
         <text class="action-label">评论</text>
       </div>
       <div class="action-item" @click="ShowMore">
+        <image class="action-icon" src="/assets/icons/more.png" />
         <text class="action-label">更多</text>
       </div>
     </div>
@@ -200,7 +203,7 @@ export default {
   align-items: center;
   justify-content: center;
 }
-.back-label { color: #ffffff; font-size: 13px; }
+.back-icon { width: 24px; height: 24px; }
 .detail-content {
   flex: 1;
   min-width: 0;
@@ -348,7 +351,8 @@ export default {
   align-items: center;
   justify-content: center;
 }
-.action-primary-label { color: #ffffff; font-size: 14px; font-weight: bold; }
+.action-primary-icon { width: 22px; height: 22px; margin-bottom: 3px; }
+.action-primary-label { color: #ffffff; font-size: 12px; font-weight: bold; }
 .action-item {
   width: 60px;
   height: 38px;
